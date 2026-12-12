@@ -31,8 +31,8 @@ bash packaging/install-files.sh %{buildroot}
 %{_datadir}/polkit-1/actions/cz.krovak1.strazce.policy
 %{_datadir}/applications/strazce.desktop
 %{_datadir}/icons/hicolor/scalable/apps/strazce.svg
-%{_datadir}/kio/servicemenus/strazce.desktop
-%{_datadir}/kservices5/ServiceMenus/strazce.desktop
+%attr(0755,root,root) %{_datadir}/kio/servicemenus/strazce.desktop
+%attr(0755,root,root) %{_datadir}/kservices5/ServiceMenus/strazce.desktop
 %{_datadir}/nemo/actions/strazce.nemo_action
 
 %post
