@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from .config import HOME, DOWNLOADS, DESKTOP, DOCUMENTS, QUARANTINE_DIR, SIGNATURES_DIR, DATA_DIR
 from . import clamav, database, system
@@ -80,10 +81,14 @@ class ScanJob:
         self.finished = None
         self.status = "pending"
         self.current = ""
+        self.engine = None
+        self._gate = None
 
     # ------------------------------------------------------------ řízení
     def cancel(self):
         self._cancel.set()
+        if getattr(self, "_gate", None) is not None:
+            self._gate.set()
         if self.proc and self.proc.poll() is None:
             try:
                 if self._paused:
@@ -93,11 +98,19 @@ class ScanJob:
                 pass
 
     def pause(self):
+        if getattr(self, "_gate", None) is not None and not self._paused:
+            self._gate.clear()
+            self._paused = True
+            return
         if self.proc and self.proc.poll() is None and not self._paused:
             self.proc.send_signal(signal.SIGSTOP)
             self._paused = True
 
     def resume(self):
+        if getattr(self, "_gate", None) is not None and self._paused:
+            self._gate.set()
+            self._paused = False
+            return
         if self.proc and self._paused:
             self.proc.send_signal(signal.SIGCONT)
             self._paused = False
@@ -207,6 +220,18 @@ class ScanJob:
             self._finish()
             return self
 
+        if self.engine_mode() == "clamd":
+            self.engine = "clamd"
+            self._run_clamd(listname, sizes)
+            try:
+                os.unlink(listname)
+            except OSError:
+                pass
+            self.status = "cancelled" if self._cancel.is_set() else "done"
+            self._finish()
+            return self
+
+        self.engine = "clamscan"
         args = clamav.build_clamscan_args(self.c) + ["--no-summary", "--stdout", "--file-list=" + listname]
         self.on_phase("loading", self.files_total, "")
         try:
@@ -266,6 +291,66 @@ class ScanJob:
                 self.errors.append(f"clamscan skončil s chybou {rc}")
         self._finish()
         return self
+
+    # ------------------------------------------------------------ přes clamd (bez druhé kopie databáze v RAM)
+    def engine_mode(self):
+        """clamd, pokud běží a má aktuální nastavení i vlastní signatury; jinak clamscan."""
+        c = self.c
+        if self.use_root or c.get("eco_mode") or c.get("allmatch"):
+            return "clamscan"
+        if c.get("clamd_applied") != clamav.config_hash(c):
+            return "clamscan"
+        return "clamd" if clamav.Clamd(timeout=3).ping() else "clamscan"
+
+    def _run_clamd(self, listname, sizes):
+        self.on_phase("scan", self.files_total, "clamd")
+        lock = threading.Lock()
+        gate = threading.Event()
+        gate.set()
+        self._gate = gate
+
+        def work(item):
+            n, path = item
+            while not gate.wait(0.3):
+                if self._cancel.is_set():
+                    return
+            if self._cancel.is_set():
+                return
+            try:
+                state, sig = clamav.Clamd(timeout=600).scan_file(path)
+            except clamav.ClamdError as e:
+                state, sig = "ERROR", str(e)
+            with lock:
+                self.files_done += 1
+                self.bytes_done += sizes[n] if n < len(sizes) else 0
+                self.current = path
+                if state == "FOUND":
+                    self.threats.append((path, sig))
+                    self.on_threat(path, sig)
+                elif state == "ERROR" and "No such file" not in sig:
+                    self.errors.append(f"{path}: {sig}")
+                self.on_progress(self.files_done, self.files_total, self.bytes_done, self.bytes_total, path,
+                                 len(self.threats))
+
+        def items():
+            with open(listname, encoding="utf-8", errors="surrogateescape") as f:
+                for n, line in enumerate(f):
+                    if self._cancel.is_set():
+                        return
+                    yield n, line.rstrip("\n")
+
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            pending = set()
+            for it in items():
+                pending.add(ex.submit(work, it))
+                if len(pending) >= 64:          # neplnit frontu milionem úloh
+                    done = {f for f in pending if f.done()}
+                    while not done:
+                        time.sleep(0.01)
+                        done = {f for f in pending if f.done()}
+                    pending -= done
+            for f in pending:
+                f.result()
 
     def _finish(self):
         self.finished = time.time()

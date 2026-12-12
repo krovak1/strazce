@@ -303,3 +303,37 @@ def test_headless(tree):
     assert rc == 1
     assert not os.path.exists(os.path.join(tree, "a", "b", "c", "eicar.com"))
     assert os.path.exists(os.path.join(tree, "clean.txt"))
+
+
+# ------------------------------------------------------------ kontrola přes clamd (sdílená databáze)
+def test_engine_mode_hash(tree):
+    c = cfg()
+    c.set("clamd_applied", None)
+    assert scanner.ScanJob([tree], "custom", c).engine_mode() == "clamscan"
+    c.set("eco_mode", True)
+    c.set("clamd_applied", clamav.config_hash(c))
+    assert scanner.ScanJob([tree], "custom", c).engine_mode() == "clamscan"
+    c.set("eco_mode", False)
+    c.set("clamd_applied", None)
+
+
+def test_clamd_options_map():
+    c = cfg()
+    c.set_level("max")
+    o = clamav.clamd_options(c)
+    assert "ConcurrentDatabaseReload=no" in o and "AlertBrokenExecutables=yes" in o and "DetectPUA=yes" in o
+    h1 = clamav.config_hash(c)
+    c.set_level("standard")
+    assert clamav.config_hash(c) != h1
+
+
+@needs_clamd
+def test_scan_via_clamd(tree):
+    c = cfg()
+    c.set("clamd_applied", clamav.config_hash(c))
+    j = scanner.ScanJob([tree], "custom", c, action="log")
+    assert j.engine_mode() == "clamd"
+    j.run()
+    c.set("clamd_applied", None)
+    assert j.engine == "clamd" and j.status == "done" and j.files_done == 5
+    assert {os.path.basename(p) for p, _ in j.threats} == {"eicar.com", "jméno s mezerou: a dvojtečkou.com"}

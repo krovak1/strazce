@@ -72,6 +72,10 @@ check("automatická karanténa", len(quarantine.items()) == 2)
 qp = win.pages["quarantine"]; win.go("quarantine"); qp.reload(); wait(100)
 qp.t.selectRow(0); qp._restore(True); wait(200)
 check("obnovení + povolení", len(quarantine.items()) == 1 and len(signatures.allowed()) == 1)
+signatures.remove_allowed(signatures.allowed()[0]["line"])   # EICAR už dál nepovolovat (kvůli dalším testům)
+core.apply_timer.stop()
+if os.geteuid() == 0 and core.c.get("clamd_applied") is None:
+    pass
 qp.reload(); qp.t.selectRow(0); qp._delete(); wait(100)
 check("smazání z karantény", len(quarantine.items()) == 0)
 
@@ -119,13 +123,33 @@ check("protokol obsahuje události", lp.t.rowCount() > 3)
 QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (os.path.join(home, "log.txt"), ""))
 lp._export(); check("export protokolu", os.path.getsize(os.path.join(home, "log.txt")) > 100)
 
+# rychlé jádro: předání nastavení, kontrola přes clamd, úsporný režim
+from strazce_app import clamav
+if clamav.Clamd(timeout=3).ping() and os.geteuid() == 0:
+    r = []
+    until(lambda: not core.helper_busy, 60000)
+    core.apply_clamd_config(on_done=lambda ok: r.append(ok)); until(lambda: r, 90000); wait(2500)
+    until(lambda: not core.helper_busy and not core.apply_timer.isActive(), 60000)
+    check("předání nastavení do clamd", r and r[0] and c.get("clamd_applied") == clamav.config_hash(c))
+    win.quick_scan("custom", targets=[d]); until(lambda: core.scan_thread.isFinished(), 60000)
+    check("kontrola přes sdílenou databázi clamd", core.scan_thread.job.engine == "clamd")
+    r = []
+    core.set_eco(True, lambda ok, m: r.append(ok)); until(lambda: r, 60000); wait(2500)
+    check("úsporný režim: clamd vypnut", r[0] and not clamav.Clamd(timeout=2).ping() and core.guard.mode == "limited")
+    win.quick_scan("custom", targets=[d]); until(lambda: core.scan_thread.isFinished(), 60000)
+    check("úsporný režim: kontrola přes clamscan", core.scan_thread.job.engine == "clamscan")
+    win.go("protection"); wait(300); win.go("overview"); wait(300)
+    r = []
+    core.set_eco(False, lambda ok, m: r.append(ok)); until(lambda: r, 180000); wait(3000)
+    check("úsporný režim vypnut: clamd běží", r[0] and clamav.Clamd(timeout=2).ping() and not c.get("eco_mode"))
+
 # příkazy z Dolphinu
 import strazce
 f2 = os.path.join(home, "dolphin.com"); open(f2, "wb").write(EICAR)
 win.handle_args(strazce.parse(["--quarantine", f2])); wait(200)
 check("Dolphin: do karantény", not os.path.exists(f2))
 f3 = os.path.join(home, "pratelsky.bin"); open(f3, "wb").write(b"pratelsky soubor 123")
-win.handle_args(strazce.parse(["--allow", f3])); check("Dolphin: povolit", len(signatures.allowed()) == 2)
+win.handle_args(strazce.parse(["--allow", f3])); check("Dolphin: povolit", any(a["name"] == "pratelsky.bin" for a in signatures.allowed()))
 win.handle_args(strazce.parse(["--scan-path", d])); until(lambda: core.scan_thread.isFinished(), 30000)
 check("Dolphin: zkontrolovat", core.scan_thread.job.kind == "file")
 

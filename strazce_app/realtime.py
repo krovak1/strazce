@@ -93,7 +93,7 @@ class RealtimeGuard:
         return True
 
     def _detect_mode(self):
-        if clamav.Clamd(timeout=3).ping():
+        if not self.c.get("eco_mode") and clamav.Clamd(timeout=3).ping():
             self.mode = "clamd"
             self.on_status("clamd", "Aktivní – okamžitá kontrola přes clamd")
         else:

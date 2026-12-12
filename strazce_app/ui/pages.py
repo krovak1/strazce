@@ -231,6 +231,8 @@ class OverviewPage(Page):
         elif self.core.rt_mode == "clamd":
             extra = " + systémová" if st["onaccess"] else ""
             self.c_rt.set("Aktivní", f"Okamžitá kontrola{extra}", "ok")
+        elif self.core.rt_mode == "limited" and c.get("eco_mode"):
+            self.c_rt.set("Aktivní · úsporně", "Kontrola v dávkách, šetří paměť", "ok")
         elif self.core.rt_mode == "limited":
             self.c_rt.set("Omezený režim", "Spusťte službu clamd", "warn")
         else:
@@ -415,7 +417,8 @@ class ScanPage(Page):
             self.r_phase.setText("Načítám virovou databázi (několik sekund)…")
             self.ring.sub_text = "načítám databázi"
         elif ph == "scan":
-            self.r_phase.setText("Kontroluji soubory…")
+            self.r_phase.setText("Kontroluji soubory přes rychlé jádro clamd…" if path == "clamd"
+                                 else "Kontroluji soubory…")
         self.win.overview.set_scanning(True, None, self.r_phase.text())
 
     def _progress(self, done, total, bd, bt, path, nthr):
@@ -631,6 +634,8 @@ class ScanPage(Page):
             if status:
                 self.res_table.setItem(r, 3, item(status[0], color=status[1]))
                 self.core.resolve_pending(p)
+        if what in ("allow", "ignore"):
+            self.core.schedule_apply()
         self.core.quarantine_changed.emit()
         self.core.refresh()
 
@@ -821,6 +826,18 @@ class ProtectionPage(Page):
         cd.lay.addWidget(self.clamd_row)
         self.lay.addWidget(cd)
 
+        # úsporný režim
+        ec = Card()
+        self.eco_t = Toggle(c.get("eco_mode"))
+        self.eco_t.toggled.connect(self._eco)
+        self.eco_row = SettingRow(
+            "Úsporný režim paměti",
+            "Vypne službu clamd a ušetří přes 1 GB RAM. Ochrana v reálném čase pak kontroluje soubory v dávkách "
+            "(se zpožděním několika sekund) a každá kontrola začíná načtením databáze (20–40 s). Vhodné pro slabší počítače.",
+            self.eco_t, "cpu")
+        ec.lay.addWidget(self.eco_row)
+        self.lay.addWidget(ec)
+
         # on-access
         oa = Card()
         self.oa_t = Toggle()
@@ -942,12 +959,32 @@ class ProtectionPage(Page):
             d = "Pozastaveno do " + time.strftime("%H:%M", time.localtime(self.core.paused_until))
         elif m == "clamd":
             d = f"Aktivní · zkontrolováno {self.core.guard.scanned} souborů, zablokováno {self.core.guard.detected}"
+        elif m == "limited" and self.core.c.get("eco_mode"):
+            d = f"Aktivní v úsporném režimu · soubory se kontrolují v dávkách · zkontrolováno {self.core.guard.scanned}, zablokováno {self.core.guard.detected}"
         elif m == "limited":
             d = "Omezený režim – bez služby clamd se soubory kontrolují v dávkách a pomaleji."
         else:
             d = self.core.rt_text
         self.rt_row.desc.setText(d)
         self.rt_row.desc.show()
+
+    def _eco(self, on):
+        if on and not confirm(self, "Zapnout úsporný režim?",
+                              "Služba clamd se vypne a uvolní přes 1 GB paměti.<br>Ochrana zůstane zapnutá, jen bude "
+                              "pomalejší. Systémová ochrana při přístupu se vypne.", "Zapnout"):
+            self.eco_t.setCheckedSilently(False)
+            return
+        self.eco_t.setEnabled(False)
+        self.eco_row.desc.setText("Přepínám… (" + ("vypínám clamd" if on else "spouštím clamd a načítám databázi") + ")")
+
+        def done(ok, msg):
+            self.eco_t.setEnabled(True)
+            if not ok:
+                self.eco_t.setCheckedSilently(not on)
+                self.toast("Nepodařilo se přepnout: " + msg[-150:], "danger")
+            else:
+                self.toast("Úsporný režim zapnut." if on else "Úsporný režim vypnut – clamd běží.", "ok")
+        self.core.set_eco(on, done)
 
     def _oa(self, on):
         if on:
@@ -971,9 +1008,20 @@ class ProtectionPage(Page):
         self.rt_t.setCheckedSilently(self.core.c.get("realtime_enabled"))
         self.oa_t.setCheckedSilently(st["onaccess"])
         cd = st["clamd"]
-        if cd["alive"]:
+        eco = self.core.c.get("eco_mode")
+        self.eco_t.setCheckedSilently(eco)
+        self.oa_t.setEnabled(not eco)
+        self.clamd_btn.setEnabled(not eco)
+        mem = f" · paměť {human_size(st['clamd_mem'])}" if st.get("clamd_mem") else ""
+        if eco:
             self.clamd_row.desc.show()
-            self.clamd_row.desc.setText(f"Běží ({cd['unit'] or 'clamd'}) – databáze je trvale v paměti, kontrola je okamžitá.")
+            self.clamd_row.desc.setText("Vypnuto úsporným režimem – kontroly používají clamscan.")
+            self.clamd_btn.setText("Nastavit automaticky")
+        elif cd["alive"]:
+            self.clamd_row.desc.show()
+            self.clamd_row.desc.setText(f"Běží ({cd['unit'] or 'clamd'}){mem} – databáze je jednou v paměti, "
+                                        "kontroly i ochrana ji sdílejí a začínají okamžitě."
+                                        + ("" if st.get("clamd_synced") else " Nastavení ochrany ještě nebylo předáno."))
             self.clamd_btn.setText("Znovu nastavit")
             self.clamd_btn.setObjectName("")
         else:
@@ -1076,6 +1124,8 @@ class QuarantinePage(Page):
                 signatures.allow_hash(m["sha256"], m["size"], m["name"])
             ok, msg = quarantine.restore(qid)
             self.toast(("Obnoveno: " if ok else "Chyba: ") + msg, "ok" if ok else "danger")
+        if allow:
+            self.core.schedule_apply()
         self.reload()
         self.core.refresh()
 
@@ -1168,7 +1218,7 @@ class ToolsPage(Page):
             # jen oficiální databáze – vlastní výjimky (např. povolený EICAR) nesmí test zkreslit
             exe = clamav.which("clamscan")
             args = [a for a in clamav.build_clamscan_args(self.core.c) if not a.startswith("--database=")]
-            rc, out, err = clamav.run([exe, *args, "--database=" + clamav.db_dir(), "--no-summary", "--stdout", p], 300)
+            rc, out, err = clamav.run([exe, *args, *clamav.official_db_args(), "--no-summary", "--stdout", p], 300)
             shutil.rmtree(d, ignore_errors=True)
             found = [ln.rsplit(": ", 1)[1][:-6] for ln in out.splitlines() if ln.endswith(" FOUND") and ": " in ln]
             return found
@@ -1186,6 +1236,12 @@ class ToolsPage(Page):
         paths = [p for p in self.core.c.get("realtime_paths") if os.path.isdir(p) and os.access(p, os.W_OK)]
         if not self.core.c.get("realtime_enabled") or not paths:
             self.test_out.setText("Ochrana v reálném čase je vypnutá.")
+            return
+        import hashlib
+        if any(a["hash"] == hashlib.sha256(EICAR).hexdigest() for a in signatures.allowed()):
+            self.test_out.setStyleSheet(f"color:{T['warn']};")
+            self.test_out.setText("Testovací soubor EICAR máte v povolených souborech (Výjimky) – ochrana ho proto "
+                                  "záměrně propustí. Odeberte ho z výjimek a test zopakujte.")
             return
         target = DOWNLOADS if DOWNLOADS in paths else paths[0]
         p = os.path.join(target, "strazce-test-eicar.com")
@@ -1260,24 +1316,28 @@ class ToolsPage(Page):
         files, _ = QFileDialog.getOpenFileNames(self, "Povolit soubory", HOME)
         for f in files:
             signatures.allow_file(f)
+        self._changed()
         self._fill_except()
 
     def _allow_rm(self):
         r = self.allow_t.currentRow()
         if r >= 0:
             signatures.remove_allowed(self.allow_t.item(r, 0).data(Qt.ItemDataRole.UserRole))
+            self._changed()
             self._fill_except()
 
     def _ign_add(self):
         s, ok = QInputDialog.getText(self, "Ignorovat detekci", "Název signatury (např. PUA.Win.Tool.Agent-1):")
         if ok and s.strip():
             signatures.ignore_signature(s.strip())
+            self._changed()
             self._fill_except()
 
     def _ign_rm(self):
         it = self.ign_l.currentItem()
         if it:
             signatures.remove_ignored(it.text())
+            self._changed()
             self._fill_except()
 
     # ---- vlastní detekce
@@ -1311,8 +1371,8 @@ class ToolsPage(Page):
         b2.addStretch()
         b2.addWidget(btn("Použít i pro systémovou ochranu", "lock", "Primary", self._sync))
         c2.lay.addLayout(b2)
-        c2.lay.addWidget(label("Výjimky a vlastní detekce platí okamžitě pro všechny kontroly. Pro clamd a ochranu při "
-                               "přístupu je zkopírujte tlačítkem výše.", "Muted", wrap=True))
+        c2.lay.addWidget(label("Výjimky a vlastní detekce platí okamžitě. Rychlému jádru clamd a ochraně při přístupu "
+                               "se předají automaticky (případně potvrďte heslo).", "Muted", wrap=True))
         l.addWidget(c2)
         l.addStretch()
         return w
@@ -1333,12 +1393,14 @@ class ToolsPage(Page):
         for f in files:
             if not signatures.block_file(f):
                 self.toast(f"{os.path.basename(f)}: příliš malý soubor (ClamAV kontroluje až od 6 bajtů).", "warn")
+        self._changed()
         self._fill_custom()
 
     def _block_rm(self):
         r = self.block_t.currentRow()
         if r >= 0:
             signatures.remove_blocked(self.block_t.item(r, 0).data(Qt.ItemDataRole.UserRole))
+            self._changed()
             self._fill_custom()
 
     def _imp_add(self):
@@ -1347,17 +1409,21 @@ class ToolsPage(Page):
         for f in files:
             ok, msg = signatures.import_file(f)
             self.toast(("Importováno: " + os.path.basename(f)) if ok else msg, "ok" if ok else "danger")
+        self._changed()
         self._fill_custom()
 
     def _imp_rm(self):
         it = self.imp_l.currentItem()
         if it:
             signatures.remove_imported(it.text().split("  (")[0])
+            self._changed()
             self._fill_custom()
 
+    def _changed(self):
+        self.core.schedule_apply()
+
     def _sync(self):
-        ok, msg = signatures.sync_to_system()
-        self.toast("Vlastní signatury jsou aktivní i v clamd." if ok else "Nepodařilo se: " + msg[-200:], "ok" if ok else "danger")
+        self.core.apply_clamd_config(quiet=False)
 
     # ---- odeslání vzorku
     def _submit_tab(self):
@@ -1640,7 +1706,7 @@ class SettingsPage(Page):
         for i, (k, t) in enumerate(SCAN_FLAGS):
             cb = QCheckBox(t)
             cb.setChecked(bool(c.get(k)))
-            cb.toggled.connect(lambda v, k=k: c.set(k, v))
+            cb.toggled.connect(lambda v, k=k: (c.set(k, v), self.core.schedule_apply()))
             self.scan_cb[k] = cb
             g.addWidget(cb, i // 2, i % 2)
         al.addLayout(g)
@@ -1655,7 +1721,7 @@ class SettingsPage(Page):
             sb.setRange(mn, mx)
             sb.setSuffix(suf)
             sb.setValue(int(c.get(k)))
-            sb.valueChanged.connect(lambda v, k=k: c.set(k, v))
+            sb.valueChanged.connect(lambda v, k=k: (c.set(k, v), self.core.schedule_apply(4000)))
             lg.addWidget(label(t, "Muted"), i // 2, (i % 2) * 2)
             lg.addWidget(sb, i // 2, (i % 2) * 2 + 1)
         al.addLayout(lg)
@@ -1738,6 +1804,7 @@ class SettingsPage(Page):
 
     def _level(self, k):
         self.core.c.set_level(k)
+        self.core.schedule_apply()
         self._fill()
         self.toast(f"Úroveň ochrany: {PROTECTION_LEVELS[k]['label']}", "ok")
 
@@ -1750,6 +1817,7 @@ class SettingsPage(Page):
         if not c.data["custom_level"]:
             c.data["protection_level"] = next(k2 for k2, d in PROTECTION_LEVELS.items() if d["opts"] == eo)
         c.save()
+        self.core.schedule_apply()
         self._fill()
 
     def _toggle_adv(self):

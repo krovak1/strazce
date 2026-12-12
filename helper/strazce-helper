@@ -180,6 +180,8 @@ do_setup_clamd() {
   set_conf "$CONF" LocalSocketMode 666
   grep -qE '^\s*FixStaleSocket' "$CONF" || set_conf "$CONF" FixStaleSocket yes
   set_conf "$CONF" SelfCheck 600
+  # při aktualizaci databáze nedržet v paměti starou i novou (jinak ~2× RAM)
+  set_conf "$CONF" ConcurrentDatabaseReload no
   # ClamAV 1.x: příkazy pro verzi, statistiky a znovunačtení signatur jsou jinak vypnuté
   for k in EnableVersionCommand EnableStatsCommand EnableReloadCommand; do
     grep -qE "^\s*$k\b" "$CONF" && set_conf "$CONF" "$k" yes
@@ -210,6 +212,52 @@ do_setup_clamd() {
     log "Soket clamd zpřístupněn ($SD)."
   fi
   log "clamd běží ($CU)."
+}
+
+sync_signatures() {
+  local SRC=$1 DB OWNER f b t
+  [ -d "$SRC" ] || return 0
+  # jen složka …/strazce/signatury patřící uživateli, který o akci požádal (PKEXEC_UID)
+  [ ! -L "$SRC" ] && [ "$(basename "$SRC")" = signatury ] && [ "$(basename "$(dirname "$SRC")")" = strazce ] \
+    || die "Neplatná složka signatur."
+  [ "$(stat -c %u "$SRC")" = "${PKEXEC_UID:-0}" ] || die "Složka signatur nepatří volajícímu uživateli."
+  DB=$(db_dir)
+  rm -f "$DB"/strazce-*
+  OWNER=$(stat -c %U:%G "$DB")
+  for f in "$SRC"/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    b=$(basename "$f")
+    case "$b" in *.ndb|*.hdb|*.hsb|*.mdb|*.msb|*.ldb|*.yar|*.yara|*.cdb|*.ign2|*.sfp|*.fp|*.cbc|*.pdb|*.wdb|*.ftm) ;; *) continue ;; esac
+    case "$b" in strazce-*) t="$b" ;; *) t="strazce-imp-$b" ;; esac
+    install -m 0644 "$f" "$DB/$t" && chown "$OWNER" "$DB/$t"
+    log "Signatury: $t"
+  done
+}
+
+apply_config() {
+  # apply-config SLOŽKA_SIGNATUR Klíč=Hodnota … → spravovaný blok v clamd.conf + vlastní signatury + restart clamd
+  local SRC=$1; shift
+  local CONF KNOWN kv k v
+  CONF=$(clamd_conf); [ -n "$CONF" ] || die "Konfigurace clamd nenalezena."
+  KNOWN=" $(clamconf --generate-config=clamd.conf 2>/dev/null | grep -oE '^#?[A-Z][A-Za-z0-9]+' | tr -d '#' | sort -u | tr '\n' ' ') "
+  sed -i '/^# >>> strazce engine/,/^# <<< strazce engine/d' "$CONF"
+  local BLOCK="# >>> strazce engine (spravuje Strážce – úroveň ochrany a limity)"
+  for kv in "$@"; do
+    k=${kv%%=*}; v=${kv#*=}
+    [[ "$k" =~ ^[A-Za-z0-9]+$ && "$v" =~ ^[A-Za-z0-9.]+$ ]] || die "Neplatná volba: $kv"
+    if [ "$KNOWN" != "  " ] && [[ "$KNOWN" != *" $k "* ]]; then log "Přeskakuji nepodporovanou volbu $k"; continue; fi
+    case "$k" in OnAccess*|LocalSocket*|TCP*|User|DatabaseDirectory|LogFile*|PidFile|Foreground|Example) die "Nepovolená volba: $k" ;; esac
+    sed -i -E "s/^[[:space:]]*($k)[[:space:]]/#\1 /" "$CONF"
+    BLOCK="$BLOCK"$'\n'"$k $v"
+  done
+  printf '%s\n# <<< strazce engine\n' "$BLOCK" >> "$CONF"
+  sync_signatures "$SRC"
+  local CU; CU=$(clamd_unit)
+  if [ -n "$CU" ] && systemctl is-active --quiet "$CU"; then
+    log "Restartuji clamd s novým nastavením (databáze se načte za 20–40 s)…"
+    systemctl restart "$CU" || die "clamd se s novým nastavením nespustil (journalctl -u $CU)."
+  fi
+  log "Nastavení rychlého jádra použito."
 }
 
 first_setup() {
@@ -317,20 +365,16 @@ EOF
     ;;
 
   sync-signatures)
-    SRC=${1:-}; [ -d "$SRC" ] || die "Složka signatur neexistuje."
-    case "$SRC" in /home/*/.local/share/strazce/signatury|/root/.local/share/strazce/signatury) ;; *) die "Neplatná složka." ;; esac
-    DB=$(db_dir)
-    rm -f "$DB"/strazce-*
-    OWNER=$(stat -c %U:%G "$DB")
-    for f in "$SRC"/*; do
-      [ -f "$f" ] && [ ! -L "$f" ] || continue
-      b=$(basename "$f")
-      case "$b" in *.ndb|*.hdb|*.hsb|*.mdb|*.msb|*.ldb|*.yar|*.yara|*.cdb|*.ign2|*.sfp|*.fp|*.cbc|*.pdb|*.wdb|*.ftm) ;; *) continue ;; esac
-      case "$b" in strazce-*) t="$b" ;; *) t="strazce-imp-$b" ;; esac
-      install -m 0644 "$f" "$DB/$t" && chown "$OWNER" "$DB/$t"
-      log "Aktivováno: $t"
-    done
+    sync_signatures "${1:-}"
     command -v clamdscan >/dev/null && clamdscan --reload 2>&1
+    ;;
+
+  apply-config) apply_config "$@" ;;
+
+  clamd-disable)
+    systemctl disable --now strazce-onaccess.service 2>/dev/null
+    CU=$(clamd_unit)
+    [ -n "$CU" ] && systemctl disable --now "$CU" && log "Služba clamd vypnuta – úsporný režim."
     ;;
 
   quarantine-take)
@@ -377,7 +421,7 @@ EOF
     ;;
 
   *)
-    echo "Použití: strazce-helper {status|first-setup|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
+    echo "Použití: strazce-helper {status|first-setup|apply-config DIR K=V…|clamd-disable|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
     exit 1
     ;;
 esac

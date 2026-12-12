@@ -259,6 +259,8 @@ class MainWindow(QMainWindow):
             c.set("realtime_enabled", True)
             self.core.paused_until = None
             self.core.start_realtime()
+        elif key == "apply":
+            self.core.apply_clamd_config(quiet=False)
         elif key == "resume":
             self.core.resume_protection()
         elif key == "fullscan":
@@ -359,7 +361,8 @@ class MainWindow(QMainWindow):
         inst = st["installed"]
         no_db = not any(i["official"] for i in st["db"]["items"])
         broken = not inst["clamscan"] or no_db
-        incomplete = (not st["clamd"]["alive"]) or (st["freshclam"]["unit"] and not st["freshclam"]["enabled"])
+        clamd_bad = not st["clamd"]["alive"] and not c.get("eco_mode")
+        incomplete = clamd_bad or (st["freshclam"]["unit"] and not st["freshclam"]["enabled"])
         if not c.get("setup_done"):
             return broken or incomplete, False
         return broken, True
@@ -415,6 +418,7 @@ class MainWindow(QMainWindow):
                 for f in files:
                     signatures.allow_file(f)
                 self.show_toast(f"Povoleno souborů: {len(files)}", "ok")
+                self.core.schedule_apply()
         elif args.block:
             self.bring_up()
             files = [p for p in args.block if os.path.isfile(p)]
@@ -422,6 +426,7 @@ class MainWindow(QMainWindow):
                                  + "<br><br>Strážce je bude hledat a izolovat všude.", "Označit", True):
                 for f in files:
                     signatures.block_file(f)
+                self.core.schedule_apply()
                 self.quick_scan("file", targets=files)
         elif args.scan:
             self.bring_up()

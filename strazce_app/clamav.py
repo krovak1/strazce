@@ -174,6 +174,15 @@ def database_info():
     return {"dir": d, "items": result, "total": total, "newest_ts": newest or None}
 
 
+def official_db_args():
+    """--database=… jen pro oficiální databáze (bez vlastních signatur strazce-* zkopírovaných pro clamd)."""
+    d = db_dir()
+    files = [os.path.join(d, f) for f in sorted(os.listdir(d))] if os.path.isdir(d) else []
+    files = [f for f in files if os.path.isfile(f) and not os.path.basename(f).startswith("strazce-")
+             and os.path.splitext(f)[1].lower() not in (".dat", ".conf", ".txt", ".sample")]
+    return ["--database=" + f for f in files] or ["--database=" + d]
+
+
 def db_age_days():
     info = database_info()
     if not info["newest_ts"]:
@@ -467,7 +476,7 @@ def build_clamscan_args(c, with_custom_db=True):
         if os.path.isdir(SIGNATURES_DIR) and any(
                 os.path.getsize(os.path.join(SIGNATURES_DIR, f)) > 0 for f in os.listdir(SIGNATURES_DIR)):
             args += ["--database=" + SIGNATURES_DIR]
-        args += ["--database=" + db_dir()]
+        args += official_db_args()
     return args
 
 
@@ -518,3 +527,76 @@ def severity(sig):
     if s.startswith("heuristics") or "adware" in s or "macro" in s:
         return "medium"
     return "high"
+
+
+# ---------------------------------------------------------------- nastavení clamd podle Strážce
+
+ENGINE_TO_CLAMD = {
+    "detect_pua": ["DetectPUA"],
+    "heuristic_alerts": ["HeuristicAlerts"],
+    "alert_macros": ["AlertOLE2Macros"],
+    "alert_encrypted": ["AlertEncrypted"],
+    "alert_broken": ["AlertBrokenExecutables"],
+    "alert_exceeds_max": ["AlertExceedsMax"],
+    "phishing_ssl": ["AlertPhishingSSLMismatch"],
+    "phishing_cloak": ["AlertPhishingCloak"],
+    "scan_image_fuzzy": ["ScanImageFuzzyHash"],
+}
+SCAN_TO_CLAMD = {
+    "scan_archives": ["ScanArchive"],
+    "scan_mail": ["ScanMail", "PhishingSignatures", "PhishingScanURLs"],
+    "scan_pdf": ["ScanPDF"],
+    "scan_office": ["ScanOLE2", "ScanXMLDOCS", "ScanOneNote"],
+    "scan_html": ["ScanHTML", "ScanSWF"],
+    "scan_pe": ["ScanPE"],
+    "scan_elf": ["ScanELF"],
+    "scan_images": ["ScanImage"],
+    "bytecode": ["Bytecode"],
+}
+
+
+def clamd_options(c):
+    """Nastavení Strážce převedené na volby clamd.conf (Klíč=Hodnota)."""
+    out = ["ConcurrentDatabaseReload=no"]   # bez dočasného zdvojení paměti při aktualizaci
+    eo = c.get("engine_opts")
+    for k, keys in ENGINE_TO_CLAMD.items():
+        out += [f"{x}={'yes' if eo.get(k) else 'no'}" for x in keys]
+    for k, keys in SCAN_TO_CLAMD.items():
+        out += [f"{x}={'yes' if c.get(k) else 'no'}" for x in keys]
+    out += [f"MaxFileSize={int(c.get('max_filesize_mb'))}M", f"MaxScanSize={int(c.get('max_scansize_mb'))}M",
+            f"MaxRecursion={int(c.get('max_recursion'))}", f"MaxFiles={int(c.get('max_files'))}",
+            f"StreamMaxLength={int(c.get('max_filesize_mb'))}M"]
+    return out
+
+
+def config_hash(c):
+    """Otisk nastavení + vlastních signatur – podle něj se pozná, zda clamd používá aktuální stav."""
+    import hashlib
+    h = hashlib.sha256("\n".join(clamd_options(c)).encode())
+    if os.path.isdir(SIGNATURES_DIR):
+        for fn in sorted(os.listdir(SIGNATURES_DIR)):
+            p = os.path.join(SIGNATURES_DIR, fn)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            h.update(f"{fn}:{st.st_size}:{int(st.st_mtime)}".encode())
+    return h.hexdigest()[:16]
+
+
+def clamd_memory():
+    """Paměť (RSS v bajtech) běžícího clamd, nebo None."""
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/comm") as f:
+                if f.read().strip() != "clamd":
+                    continue
+            with open(f"/proc/{pid}/status") as f:
+                for line in f:
+                    if line.startswith("VmRSS:"):
+                        return int(line.split()[1]) * 1024
+        except OSError:
+            continue
+    return None

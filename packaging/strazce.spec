@@ -1,5 +1,5 @@
 Name:           strazce
-Version:        1.0.4
+Version:        1.0.5
 Release:        1%{?dist}
 Summary:        Strážce – antivirus pro Linux postavený na ClamAV
 License:        GPL-3.0-or-later
@@ -46,6 +46,11 @@ if [ $1 -eq 0 ]; then
 fi
 
 %changelog
+* Sat Dec 12 2026 Marek Chromý <marekchromy@seznam.cz> - 1.0.5-1
+- Nižší spotřeba paměti: kontroly přes sdílenou databázi clamd, bez zdvojení RAM při aktualizaci
+- Úsporný režim paměti (bez clamd)
+- Úroveň ochrany a vlastní signatury se automaticky předávají clamd
+
 * Sat Dec 12 2026 Marek Chromý <marekchromy@seznam.cz> - 1.0.4-1
 - Průvodce prvním spuštěním: automatická instalace a nastavení všeho potřebného
 

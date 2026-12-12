@@ -1,6 +1,7 @@
 """Průvodce prvním spuštěním: vše potřebné stáhne a nastaví sám, uživatel jen zadá heslo."""
 import os
 import tempfile
+import time
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QTimer
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QPlainTextEdit,
@@ -56,6 +57,10 @@ class _Test(QThread):
         ok, sig = False, ""
         try:
             cl = clamav.Clamd(timeout=30)
+            for _ in range(60):          # po restartu clamd načítá databázi
+                if cl.ping():
+                    break
+                time.sleep(1)
             if cl.ping():
                 st, sig = cl.scan_file(p)
                 ok = st == "FOUND"
@@ -219,6 +224,11 @@ class SetupWizard(QDialog):
         self.rows[4].set("ok")
         self.rows[5].set("run")
         self.ring.set_value(5 / 6)
+        self.now.setText("Předávám nastavení ochrany rychlému jádru…")
+        self.core.refresh()
+        QTimer.singleShot(1500, lambda: self.core.apply_clamd_config(on_done=lambda ok: self._run_test()))
+
+    def _run_test(self):
         self.now.setText("Ověřuji, že ochrana opravdu funguje…")
         self.t = _Test()
         self.t.result.connect(self._tested)

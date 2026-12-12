@@ -21,6 +21,15 @@ všechno důležité se nastaví jedním klikem, ale pod kapotou využívá prak
 | **Nástroje** | Test ochrany (EICAR – kontrola i real-time), odeslání vzorku Cisco Talos (`clamsubmit`), diagnostika (`clamconf`, `clamd STATS`) |
 | **Integrace** | Kontextová nabídka v **Dolphinu** (zkontrolovat / do karantény / povolit / označit jako škodlivé), Nemo akce, ikona v liště, autostart, oznámení |
 
+## Paměť
+
+ClamAV drží virovou databázi (~8,7 mil. signatur) v paměti – služba `clamd` proto trvale zabírá zhruba 1–1,3 GB.
+Strážce ji využívá co nejúsporněji:
+
+- kontroly i ochrana v reálném čase sdílejí jednu databázi v `clamd` (žádná druhá kopie pro `clamscan`),
+- `ConcurrentDatabaseReload no` – při aktualizaci se paměť nezdvojnásobí,
+- **Úsporný režim paměti** (Ochrana) vypne `clamd` → v klidu ~100 MB; kontroly pak začínají načtením databáze a ochrana v reálném čase pracuje v dávkách.
+
 ## Instalace
 
 ```bash

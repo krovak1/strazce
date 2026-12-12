@@ -6,7 +6,7 @@ import threading
 
 APP_NAME = "Strážce"
 APP_ID = "strazce"
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 GITHUB_REPO = "krovak1/strazce"
 
 HOME = os.path.expanduser("~")
@@ -110,6 +110,8 @@ DEFAULTS = {
     "submit_email": "",
     "first_run_done": False,
     "setup_done": False,
+    "eco_mode": False,
+    "clamd_applied": None,
     "use_root_for_full": False,
     "last_scan": None,
     "last_full_scan": None,

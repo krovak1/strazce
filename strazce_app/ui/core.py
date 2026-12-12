@@ -5,7 +5,7 @@ import traceback
 
 from PyQt6.QtCore import QObject, pyqtSignal, QThread, QRunnable, QThreadPool, QTimer
 
-from ..config import cfg, QUARANTINE_DIR
+from ..config import cfg, QUARANTINE_DIR, SIGNATURES_DIR
 from .. import clamav, database, quarantine, realtime, scanner, system, updater
 
 
@@ -104,6 +104,8 @@ def collect_status():
         "last_scan": c.get("last_scan"),
         "last_full_scan": c.get("last_full_scan"),
         "next_scheduled": system.next_scheduled(),
+        "clamd_mem": clamav.clamd_memory(),
+        "clamd_synced": c.get("clamd_applied") == clamav.config_hash(c),
         "ts": time.time(),
     }
 
@@ -161,6 +163,10 @@ class Core(QObject):
         self.refresh_timer = QTimer(self)
         self.refresh_timer.timeout.connect(self.refresh)
         self.refresh_timer.start(30000)
+        self.helper_busy = False      # operace se clamd se nesmí překrývat (restart během restartu)
+        self.apply_timer = QTimer(self)
+        self.apply_timer.setSingleShot(True)
+        self.apply_timer.timeout.connect(lambda: self.apply_clamd_config())
         self.pause_timer = QTimer(self)
         self.pause_timer.setSingleShot(True)
         self.pause_timer.timeout.connect(self.resume_protection)
@@ -199,7 +205,10 @@ class Core(QObject):
             problems.append(("warn", "Ochrana je dočasně pozastavená",
                              f"Obnoví se automaticky v {time.strftime('%H:%M', time.localtime(self.paused_until))}.",
                              "Obnovit hned", "resume"))
-        if inst["clamscan"] and st["clamd"].get("denied"):
+        eco = self.c.get("eco_mode")
+        if eco:
+            pass
+        elif inst["clamscan"] and st["clamd"].get("denied"):
             problems.append(("warn", "Ke službě clamd nemáte přístup",
                              "Služba běží, ale její soket je uzamčený. Jedním klikem to opravíme.",
                              "Opravit", "clamd"))
@@ -207,6 +216,10 @@ class Core(QObject):
             problems.append(("warn", "Služba clamd neběží",
                              "Ochrana v reálném čase běží v omezeném režimu. Jedním klikem ji nastavíme.",
                              "Nastavit", "clamd"))
+        if not eco and st["clamd"]["alive"] and not st.get("clamd_synced"):
+            problems.append(("info", "Rychlé jádro nepoužívá vaše aktuální nastavení",
+                             "Kontroly zatím běží přes clamscan (pomaleji a s vyšší spotřebou paměti).",
+                             "Použít", "apply"))
         if inst["freshclam"] and st["freshclam"]["unit"] and not st["freshclam"]["enabled"]:
             problems.append(("warn", "Automatické aktualizace jsou vypnuté",
                              "Databáze se nebude sama aktualizovat.", "Zapnout", "freshclam"))
@@ -261,6 +274,78 @@ class Core(QObject):
         self.start_realtime()
         database.log("realtime", "info", "Ochrana obnovena")
         self.refresh()
+
+    # ------------------------------------------------------------ nastavení clamd
+    def apply_clamd_config(self, on_done=None, quiet=True):
+        """Zapíše úroveň ochrany, limity a vlastní signatury do clamd (jedno ověření, pak se pamatuje)."""
+        if self.c.get("eco_mode") or not clamav.clamd_unit():
+            if on_done:
+                on_done(False)
+            return
+        if self.helper_busy:
+            QTimer.singleShot(2000, lambda: self.apply_clamd_config(on_done, quiet))
+            return
+        self.apply_timer.stop()
+        self.helper_busy = True
+        h = clamav.config_hash(self.c)
+        args = ["apply-config", SIGNATURES_DIR] + clamav.clamd_options(self.c)
+
+        def work():
+            return system.run_helper(args, timeout=600)
+
+        def done(res):
+            self.helper_busy = False
+            ok, msg = res
+            if ok:
+                self.c.set("clamd_applied", h)
+                database.log("system", "success", "Nastavení použito i pro rychlé jádro clamd")
+                if not quiet:
+                    self.toast.emit("Nastavení použito i pro rychlé jádro.", "ok")
+            else:
+                database.log("system", "warning", "Nastavení clamd se nepodařilo použít", msg[-2000:])
+                if not quiet or "zrušeno" not in msg:
+                    self.toast.emit("Rychlé jádro zatím používá předchozí nastavení.", "warn")
+            QTimer.singleShot(2500, self.start_realtime)
+            self.refresh()
+            if on_done:
+                on_done(ok)
+        run_async(work, on_done=done, on_error=lambda e: (setattr(self, "helper_busy", False),
+                                                          on_done and on_done(False)))
+
+    def schedule_apply(self, ms=2500):
+        """Po změně nastavení/signatur (s malým zpožděním, aby se změny sloučily)."""
+        if not self.c.get("eco_mode"):
+            self.apply_timer.start(ms)
+
+    def set_eco(self, on, on_done=None):
+        self.apply_timer.stop()
+        if self.helper_busy:
+            QTimer.singleShot(2000, lambda: self.set_eco(on, on_done))
+            return
+        self.helper_busy = True
+
+        def work():
+            if on:
+                return system.run_helper(["clamd-disable"])
+            ok, msg = system.run_helper(["setup-clamd"], timeout=900)
+            if ok:
+                ok2, msg2 = system.run_helper(["apply-config", SIGNATURES_DIR] + clamav.clamd_options(self.c), timeout=600)
+                if ok2:
+                    self.c.set("clamd_applied", clamav.config_hash(self.c))
+            return ok, msg
+
+        def done(res):
+            self.helper_busy = False
+            ok, msg = res
+            if ok:
+                self.c.set("eco_mode", on)
+                database.log("system", "info", "Úsporný režim " + ("zapnut" if on else "vypnut"))
+            self.start_realtime()
+            self.refresh()
+            if on_done:
+                on_done(ok, msg)
+        run_async(work, on_done=done, on_error=lambda e: (setattr(self, "helper_busy", False),
+                                                          on_done and on_done(False, e)))
 
     # ------------------------------------------------------------ kontrola
     def scanning(self):
