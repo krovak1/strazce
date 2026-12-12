@@ -295,9 +295,11 @@ class ClamdError(Exception):
 class Clamd:
     """Minimalistický klient clamd protokolu (z-příkazy, předání deskriptoru souboru)."""
 
-    def __init__(self, address=None, timeout=60):
+    def __init__(self, address=None, timeout=60, transport=None):
         self.address = address or clamd_address()
         self.timeout = timeout
+        # "fildes" = předání deskriptoru (rychlé), "stream" = poslání obsahu (obejde SELinux/oprávnění)
+        self.transport = transport or _TRANSPORT.get("mode") or "fildes"
 
     def _connect(self):
         if not self.address:
@@ -366,7 +368,7 @@ class Clamd:
         except OSError as e:
             return "ERROR", str(e)
         try:
-            if self.address and self.address[0] == "unix":
+            if self.address and self.address[0] == "unix" and self.transport == "fildes":
                 s = self._connect()
                 try:
                     s.sendall(b"zFILDES\0")
@@ -376,6 +378,8 @@ class Clamd:
                     s.close()
             else:
                 resp = self._instream(fd)
+        except OSError as e:          # spojení přerušeno, clamd restartuje, odmítnutý deskriptor…
+            return "ERROR", str(e)
         finally:
             os.close(fd)
         return self._parse(resp)
@@ -404,6 +408,43 @@ class Clamd:
         if resp.endswith("OK"):
             return "OK", ""
         return "ERROR", resp
+
+
+_TRANSPORT = {"mode": None, "error": None, "ts": 0}
+EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+
+
+def clamd_selftest(force=False):
+    """Ověří, že clamd soubory od tohoto uživatele opravdu zkontroluje (SELinux, oprávnění, předání fd).
+    Vrátí 'fildes' | 'stream' | None. Výsledek se pamatuje 5 minut."""
+    import tempfile
+    if not force and _TRANSPORT["ts"] and time.time() - _TRANSPORT["ts"] < 300:
+        return _TRANSPORT["mode"]
+    _TRANSPORT.update(mode=None, error=None, ts=time.time())
+    if not Clamd(timeout=3).ping():
+        _TRANSPORT["error"] = "clamd neodpovídá"
+        return None
+    fd, p = tempfile.mkstemp(prefix="strazce-autotest-", suffix=".com")
+    try:
+        os.write(fd, EICAR)
+        os.close(fd)
+        errors = []
+        for mode in ("fildes", "stream"):
+            try:
+                state, sig = Clamd(timeout=30, transport=mode).scan_file(p)
+            except ClamdError as e:
+                state, sig = "ERROR", str(e)
+            if state != "ERROR":          # FOUND i OK = komunikace funguje (OK třeba při povoleném EICAR)
+                _TRANSPORT.update(mode=mode, error="; ".join(errors) or None)
+                return mode
+            errors.append(f"{mode}: {sig}")
+        _TRANSPORT["error"] = "; ".join(errors)
+        return None
+    finally:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
 
 
 def clamd_status():

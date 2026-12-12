@@ -253,8 +253,12 @@ class Core(QObject):
             database.log("realtime", "danger", f"Hrozba nalezena: {os.path.basename(path)}", f"{path}\n{sig}")
             self.realtime_threat.emit(path, sig, False, "zaznamenáno")
             return
-        ok, msg = quarantine.quarantine(path, sig, "realtime")
-        database.log("realtime", "danger", f"Hrozba zablokována: {os.path.basename(path)}", f"{path}\n{sig}")
+        try:
+            ok, msg = quarantine.quarantine(path, sig, "realtime")
+        except Exception as e:      # i při selhání karantény musí uživatel o hrozbě vědět
+            ok, msg = False, str(e)
+        database.log("realtime", "danger", f"Hrozba {'zablokována' if ok else 'nalezena'}: {os.path.basename(path)}",
+                     f"{path}\n{sig}\n{'' if ok else msg}")
         self.realtime_threat.emit(path, sig, ok, msg)
 
     def pause_protection(self, minutes):

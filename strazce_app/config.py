@@ -6,7 +6,7 @@ import threading
 
 APP_NAME = "Strážce"
 APP_ID = "strazce"
-VERSION = "1.0.5"
+VERSION = "1.0.6"
 GITHUB_REPO = "krovak1/strazce"
 
 HOME = os.path.expanduser("~")

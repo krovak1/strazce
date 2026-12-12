@@ -300,7 +300,8 @@ class ScanJob:
             return "clamscan"
         if c.get("clamd_applied") != clamav.config_hash(c):
             return "clamscan"
-        return "clamd" if clamav.Clamd(timeout=3).ping() else "clamscan"
+        self.transport = clamav.clamd_selftest()
+        return "clamd" if self.transport else "clamscan"
 
     def _run_clamd(self, listname, sizes):
         self.on_phase("scan", self.files_total, "clamd")
@@ -308,6 +309,7 @@ class ScanJob:
         gate = threading.Event()
         gate.set()
         self._gate = gate
+        fallback = []
 
         def work(item):
             n, path = item
@@ -317,9 +319,13 @@ class ScanJob:
             if self._cancel.is_set():
                 return
             try:
-                state, sig = clamav.Clamd(timeout=600).scan_file(path)
+                state, sig = clamav.Clamd(timeout=600, transport=getattr(self, "transport", None)).scan_file(path)
             except clamav.ClamdError as e:
                 state, sig = "ERROR", str(e)
+            if state == "ERROR" and "Errno" not in sig and os.path.exists(path):
+                with lock:
+                    fallback.append(path)      # clamd soubor nezkontroloval → dokontroluje clamscan
+                return
             with lock:
                 self.files_done += 1
                 self.bytes_done += sizes[n] if n < len(sizes) else 0
@@ -351,6 +357,36 @@ class ScanJob:
                     pending -= done
             for f in pending:
                 f.result()
+        if fallback and not self._cancel.is_set():
+            self._rescan_clamscan(fallback)
+
+    def _rescan_clamscan(self, paths):
+        exe = clamav.which("clamscan")
+        if not exe:
+            self.errors += [f"{p}: clamd ani clamscan soubor nezkontroloval" for p in paths]
+            return
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt", encoding="utf-8",
+                                         errors="surrogateescape") as f:
+            f.write("\n".join(paths) + "\n")
+            lst = f.name
+        try:
+            r = subprocess.run([exe] + clamav.build_clamscan_args(self.c) +
+                               ["--no-summary", "--stdout", "--file-list=" + lst],
+                               capture_output=True, text=True, errors="surrogateescape", timeout=3600)
+            for line in r.stdout.splitlines():
+                if ": " not in line:
+                    continue
+                p, res = line.rsplit(": ", 1)
+                if p not in paths:
+                    continue
+                self.files_done += 1
+                if res.endswith(" FOUND"):
+                    self.threats.append((p, res[:-6].strip()))
+                    self.on_threat(p, res[:-6].strip())
+                self.on_progress(self.files_done, self.files_total, self.bytes_done, self.bytes_total, p,
+                                 len(self.threats))
+        finally:
+            os.unlink(lst)
 
     def _finish(self):
         self.finished = time.time()

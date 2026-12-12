@@ -1243,14 +1243,27 @@ class ToolsPage(Page):
             self.test_out.setText("Testovací soubor EICAR máte v povolených souborech (Výjimky) – ochrana ho proto "
                                   "záměrně propustí. Odeberte ho z výjimek a test zopakujte.")
             return
-        target = DOWNLOADS if DOWNLOADS in paths else paths[0]
+        g = self.core.guard
+        if not g.running:
+            self.core.start_realtime()
+        if not g.running:
+            from .. import realtime as rtm
+            why = "chybí knihovna python3-watchdog" if not rtm.HAVE_WATCHDOG else (self.core.rt_text or "neznámý důvod")
+            self.test_out.setStyleSheet(f"color:{T['danger']};")
+            self.test_out.setText(f"❌ Ochrana v reálném čase neběží: {why}.")
+            return
+        watched = [p for p in g.paths if os.access(p, os.W_OK)]
+        target = DOWNLOADS if DOWNLOADS in watched else (watched[0] if watched else paths[0])
         p = os.path.join(target, "strazce-test-eicar.com")
+        self._rt_events_before = g.events
         with open(p, "wb") as f:
             f.write(EICAR)
         self.rt_wait = p
         self.test_out.setStyleSheet("")
-        self.test_out.setText(f"Vytvořen testovací soubor v {target} – čekám na zásah ochrany…")
-        QTimer.singleShot(20000, self._rt_timeout)
+        limit = 20 if g.mode == "clamd" else 75   # bez clamd se nejdřív načítá databáze
+        self._rt_limit = limit
+        self.test_out.setText(f"Vytvořen testovací soubor v {target} – čekám na zásah ochrany (max. {limit} s)…")
+        QTimer.singleShot(limit * 1000, lambda p=p: self._rt_timeout() if self.rt_wait == p else None)
 
     def _rt_hit(self, path, sig, q, msg):
         if self.rt_wait and path == self.rt_wait:
@@ -1264,9 +1277,23 @@ class ToolsPage(Page):
                 os.remove(self.rt_wait)
             except OSError:
                 pass
+            g = self.core.guard
+            seen = g.events > getattr(self, "_rt_events_before", 0)
+            info_lines = [
+                f"Sledování: {'běží' if g.running else 'neběží'} · režim: {g.mode}"
+                + (f" ({g.transport})" if g.transport else ""),
+                f"Sledované složky: {', '.join(g.paths) or '—'}",
+                "Událost o novém souboru " + ("dorazila" if seen else "NEDORAZILA (problém se sledováním složky)"),
+                f"Zkontrolováno souborů: {g.scanned}, zablokováno: {g.detected}",
+            ]
+            if g.last_error:
+                info_lines.append(f"Poslední chyba: {g.last_error}")
+            if clamav._TRANSPORT.get("error"):
+                info_lines.append(f"Test clamd: {clamav._TRANSPORT['error']}")
             self.rt_wait = None
-            self.test_out.setText("❌ Ochrana nezasáhla do 20 s. Zkontrolujte službu clamd a databázi.")
+            self.test_out.setText(f"❌ Ochrana nezasáhla do {getattr(self, '_rt_limit', 20)} s.\n" + "\n".join(info_lines))
             self.test_out.setStyleSheet(f"color:{T['danger']};")
+            database.log("realtime", "warning", "Test ochrany v reálném čase selhal", "\n".join(info_lines))
 
     # ---- výjimky
     def _except_tab(self):

@@ -337,3 +337,53 @@ def test_scan_via_clamd(tree):
     c.set("clamd_applied", None)
     assert j.engine == "clamd" and j.status == "done" and j.files_done == 5
     assert {os.path.basename(p) for p, _ in j.threats} == {"eicar.com", "jméno s mezerou: a dvojtečkou.com"}
+
+
+# ------------------------------------------------------------ odolnost: clamd odmítá předání deskriptoru (SELinux)
+@needs_clamd
+def test_selftest_falls_back_to_stream(monkeypatch, tree):
+    import socket as sk
+    def deny(*a, **k):
+        raise PermissionError(13, "Permission denied (SELinux)")
+    monkeypatch.setattr(sk, "send_fds", deny)
+    assert clamav.clamd_selftest(force=True) == "stream"
+    st, sig = clamav.Clamd(transport="stream").scan_file(os.path.join(tree, "a", "b", "c", "eicar.com"))
+    assert st == "FOUND"
+
+
+@needs_clamd
+def test_realtime_survives_fildes_denied(monkeypatch, tmp_path):
+    import socket as sk
+    monkeypatch.setattr(sk, "send_fds", lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, "denied")))
+    clamav._TRANSPORT["ts"] = 0
+    c = cfg()
+    c.data["realtime_paths"] = [str(tmp_path)]
+    hits = []
+    g = realtime.RealtimeGuard(c, lambda p, s: hits.append(p))
+    g.start()
+    time.sleep(1)
+    (tmp_path / "v.com").write_bytes(EICAR)
+    time.sleep(4)
+    g.stop()
+    assert g.transport == "stream" and hits
+
+
+@needs_clamd
+def test_scan_falls_back_when_clamd_errors(monkeypatch, tree):
+    c = cfg()
+    c.set("clamd_applied", clamav.config_hash(c))
+    clamav._TRANSPORT.update(mode="fildes", ts=time.time())
+    monkeypatch.setattr(clamav.Clamd, "scan_file", lambda self, p: ("ERROR", "Access denied. ERROR"))
+    j = scanner.ScanJob([tree], "custom", c, action="log")
+    j.run()
+    c.set("clamd_applied", None)
+    clamav._TRANSPORT["ts"] = 0
+    assert j.engine == "clamd" and len(j.threats) == 2     # nálezy dohledal záložní clamscan
+
+
+def test_realtime_threat_handler_crash_is_contained(tmp_path):
+    c = cfg()
+    c.data["realtime_paths"] = [str(tmp_path)]
+    g = realtime.RealtimeGuard(c, lambda p, s: 1 / 0)
+    g._hit("/x", "Sig")
+    assert g.detected == 1 and "Zpracování" in g.last_error

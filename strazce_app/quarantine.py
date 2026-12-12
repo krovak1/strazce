@@ -109,6 +109,8 @@ def _cleanup(qid):
 
 def items():
     out = []
+    if not os.path.isdir(QUARANTINE_DIR):
+        return out
     for fn in os.listdir(QUARANTINE_DIR):
         if fn.endswith(".json"):
             try:

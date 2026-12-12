@@ -161,7 +161,7 @@ main_window.system.removable_mounts = lambda: [usb]
 wait(3500); until(lambda: core.scan_thread.isFinished() and core.scan_thread.job.kind == "usb", 30000)
 check("USB: automatická kontrola", core.scan_thread.job.kind == "usb" and core.scan_thread.job.threats)
 
-win.quitting = True; core.guard.stop()
+win.quitting = True; core.guard.stop(); core.refresh_timer.stop(); wait(1500)
 print()
 fails = [n for n, ok in results if not ok]
 print(f"{len(results) - len(fails)}/{len(results)} OK")

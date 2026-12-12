@@ -61,6 +61,11 @@ class RealtimeGuard:
         self.exclusions = list(exclusions)
         self.paths = []
         self.skip_until = {}
+        # diagnostika (zobrazuje se v testu ochrany a v Nástrojích)
+        self.events = 0
+        self.last_error = None
+        self.last_event = None
+        self.transport = None
 
     def skip(self, path, seconds=10):
         """Dočasně neskenovat (např. soubor právě obnovený z karantény)."""
@@ -92,12 +97,18 @@ class RealtimeGuard:
         self._detect_mode()
         return True
 
-    def _detect_mode(self):
-        if not self.c.get("eco_mode") and clamav.Clamd(timeout=3).ping():
+    def _detect_mode(self, force=False):
+        tr = None if self.c.get("eco_mode") else clamav.clamd_selftest(force)
+        self.transport = tr
+        if tr:
             self.mode = "clamd"
             self.on_status("clamd", "Aktivní – okamžitá kontrola přes clamd")
         else:
             self.mode = "limited"
+            if not self.c.get("eco_mode") and clamav._TRANSPORT.get("error") not in (None, "clamd neodpovídá"):
+                self.last_error = "clamd odmítá soubory: " + clamav._TRANSPORT["error"]
+                database.log("realtime", "warning", "clamd nedokáže kontrolovat soubory – používám clamscan",
+                             clamav._TRANSPORT["error"])
             self.on_status("limited", "Omezený režim – služba clamd neběží")
 
     def stop(self):
@@ -114,6 +125,10 @@ class RealtimeGuard:
 
     # ---------------------------------------------------------------
     def enqueue(self, path):
+        if isinstance(path, bytes):
+            path = os.fsdecode(path)
+        self.events += 1
+        self.last_event = path
         name = os.path.basename(path)
         if self.skip_until.get(path, 0) > time.monotonic():
             return
@@ -126,6 +141,14 @@ class RealtimeGuard:
 
     def _debouncer(self):
         while self.running:
+            try:
+                self._debounce_step()
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}: {e}"
+                time.sleep(1)
+
+    def _debounce_step(self):
+        if True:
             time.sleep(0.4)
             now = time.monotonic()
             ready = []
@@ -138,36 +161,46 @@ class RealtimeGuard:
                 self.q.put(p)
 
     def _worker(self):
-        last_mode_check = time.monotonic()
         while self.running:
             try:
-                path = self.q.get(timeout=1)
-            except queue.Empty:
-                if time.monotonic() - last_mode_check > 30:
-                    last_mode_check = time.monotonic()
-                    old = self.mode
-                    self._detect_mode()
-                    if old != self.mode:
-                        database.log("realtime", "info", f"Ochrana v reálném čase: režim {self.mode}")
-                continue
-            batch = [path]
-            if self.mode == "limited":
-                # bez clamd sbíráme dávku, protože každé spuštění clamscan načítá celou databázi
-                deadline = time.monotonic() + 4
-                while time.monotonic() < deadline:
-                    try:
-                        batch.append(self.q.get(timeout=0.5))
-                    except queue.Empty:
-                        pass
-            batch = [p for p in dict.fromkeys(batch) if os.path.isfile(p) and not os.path.islink(p)]
-            if not batch:
-                continue
-            max_b = int(self.c.get("max_filesize_mb")) * 1024 * 1024
-            batch = [p for p in batch if self._size(p) <= max_b]
-            if self.mode == "clamd":
-                self._scan_clamd(batch)
-            else:
-                self._scan_clamscan(batch)
+                self._worker_step()
+            except Exception as e:          # vlákno ochrany nesmí nikdy tiše skončit
+                self.last_error = f"{type(e).__name__}: {e}"
+                database.log("realtime", "warning", "Chyba ochrany v reálném čase", self.last_error)
+                time.sleep(1)
+
+    def _worker_step(self):
+        if not hasattr(self, "_last_mode_check"):
+            self._last_mode_check = time.monotonic()
+        last_mode_check = self._last_mode_check
+        try:
+            path = self.q.get(timeout=1)
+        except queue.Empty:
+            if time.monotonic() - last_mode_check > 30:
+                self._last_mode_check = time.monotonic()
+                old = self.mode
+                self._detect_mode()
+                if old != self.mode:
+                    database.log("realtime", "info", f"Ochrana v reálném čase: režim {self.mode}")
+            return
+        batch = [path]
+        if self.mode == "limited":
+            # bez clamd sbíráme dávku, protože každé spuštění clamscan načítá celou databázi
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                try:
+                    batch.append(self.q.get(timeout=0.5))
+                except queue.Empty:
+                    pass
+        batch = [p for p in dict.fromkeys(batch) if os.path.isfile(p) and not os.path.islink(p)]
+        if not batch:
+            return
+        max_b = int(self.c.get("max_filesize_mb")) * 1024 * 1024
+        batch = [p for p in batch if self._size(p) <= max_b]
+        if self.mode == "clamd":
+            self._scan_clamd(batch)
+        else:
+            self._scan_clamscan(batch)
 
     @staticmethod
     def _size(p):
@@ -176,19 +209,34 @@ class RealtimeGuard:
         except OSError:
             return 1 << 62
 
+    def _hit(self, p, sig):
+        self.detected += 1
+        try:
+            self.on_threat(p, sig)
+        except Exception as e:
+            self.last_error = f"Zpracování nálezu selhalo: {e}"
+            database.log("realtime", "warning", "Zpracování nálezu selhalo", f"{p}\n{e}")
+
     def _scan_clamd(self, batch):
-        cl = clamav.Clamd(timeout=120)
+        cl = clamav.Clamd(timeout=120, transport=self.transport)
+        fallback = []
         for p in batch:
             try:
                 state, sig = cl.scan_file(p)
-            except clamav.ClamdError:
-                self.mode = "limited"
-                self._scan_clamscan([p])
+            except clamav.ClamdError as e:
+                state, sig = "ERROR", str(e)
+            if state == "ERROR":
+                # clamd soubor nezkontroloval (restart, oprávnění, SELinux) → nespoléhat se, zkontrolovat clamscanem
+                if os.path.exists(p):
+                    self.last_error = f"clamd: {sig}"
+                    fallback.append(p)
                 continue
             self.scanned += 1
             if state == "FOUND":
-                self.detected += 1
-                self.on_threat(p, sig)
+                self._hit(p, sig)
+        if fallback:
+            self._scan_clamscan(fallback)
+            self._detect_mode(force=True)
 
     def _scan_clamscan(self, batch):
         exe = clamav.which("clamscan")
@@ -201,11 +249,12 @@ class RealtimeGuard:
             r = subprocess.run([exe] + clamav.build_clamscan_args(self.c) +
                                ["--no-summary", "--stdout", "--infected", "--file-list=" + lst],
                                capture_output=True, text=True, timeout=600)
+            if r.returncode not in (0, 1):
+                self.last_error = f"clamscan skončil s kódem {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}"
             for line in r.stdout.splitlines():
                 if line.endswith(" FOUND") and ": " in line:
                     p, res = line.rsplit(": ", 1)
-                    self.detected += 1
-                    self.on_threat(p, res[:-6].strip())
+                    self._hit(p, res[:-6].strip())
             self.scanned += len(batch)
         except (OSError, subprocess.TimeoutExpired):
             pass
