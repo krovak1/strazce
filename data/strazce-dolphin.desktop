@@ -1,0 +1,29 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/all;
+Actions=scan;quarantine;allow;block;
+X-KDE-Submenu=Strážce antivirus
+X-KDE-Submenu[cs]=Strážce antivirus
+X-KDE-Priority=TopLevel
+X-KDE-StartupNotify=false
+Icon=strazce
+
+[Desktop Action scan]
+Name=Zkontrolovat na viry
+Icon=strazce
+Exec=strazce --scan-path %F
+
+[Desktop Action quarantine]
+Name=Přesunout do karantény
+Icon=security-low
+Exec=strazce --quarantine %F
+
+[Desktop Action allow]
+Name=Povolit (falešný poplach)
+Icon=security-high
+Exec=strazce --allow %F
+
+[Desktop Action block]
+Name=Označit jako škodlivé
+Icon=dialog-warning
+Exec=strazce --block %F

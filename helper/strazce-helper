@@ -1,0 +1,383 @@
+#!/bin/bash
+# strazce-helper – privilegovaný pomocník antiviru Strážce (spouští se přes pkexec)
+# Provádí pouze pevně dané operace; argumenty se validují.
+set -u
+export LC_ALL=C.UTF-8
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+die() { echo "CHYBA: $*" >&2; exit 2; }
+log() { echo ">> $*"; }
+
+[ "$(id -u)" -eq 0 ] || die "Musí běžet jako root (pkexec)."
+
+# ---------------------------------------------------------------- detekce distribuce
+. /etc/os-release 2>/dev/null || true
+IDS="${ID:-} ${ID_LIKE:-}"
+case "$IDS" in
+  *fedora*|*rhel*|*centos*) FAM=fedora ;;
+  *arch*|*manjaro*|*endeavouros*) FAM=arch ;;
+  *debian*|*ubuntu*) FAM=debian ;;
+  *suse*) FAM=suse ;;
+  *) FAM=other ;;
+esac
+
+clamd_conf() {
+  for c in /etc/clamav/clamd.conf /etc/clamd.d/scan.conf /etc/clamd.conf /usr/local/etc/clamd.conf; do
+    [ -f "$c" ] && { echo "$c"; return; }
+  done
+}
+fresh_conf() {
+  for c in /etc/clamav/freshclam.conf /etc/freshclam.conf /usr/local/etc/freshclam.conf; do
+    [ -f "$c" ] && { echo "$c"; return; }
+  done
+}
+db_dir() {
+  local d
+  d=$(grep -E '^\s*DatabaseDirectory' "$(fresh_conf)" 2>/dev/null | awk '{print $2}' | head -1)
+  echo "${d:-/var/lib/clamav}"
+}
+unit_exists() {
+  # instance šablony (clamd@scan.service) se v list-unit-files neukazují – hledáme i šablonu clamd@.service
+  local u=$1
+  systemctl list-unit-files --no-legend "$u" 2>/dev/null | grep -q "^$u" && return 0
+  case "$u" in
+    *@?*.service) local t="${u%%@*}@.service"
+                  systemctl list-unit-files --no-legend "$t" 2>/dev/null | grep -q "^$t" ;;
+    *) return 1 ;;
+  esac
+}
+clamd_unit() {
+  for u in clamav-daemon.service clamd@scan.service clamd.service; do
+    unit_exists "$u" && { echo "$u"; return; }
+  done
+}
+fresh_unit() {
+  for u in clamav-freshclam.service freshclam.service; do
+    unit_exists "$u" && { echo "$u"; return; }
+  done
+}
+clamd_user() {
+  local u
+  u=$(grep -E '^\s*User\s' "$(clamd_conf)" 2>/dev/null | awk '{print $2}' | head -1)
+  if [ -z "$u" ]; then
+    for c in clamav clamscan clamupdate; do id "$c" >/dev/null 2>&1 && { u=$c; break; }; done
+  fi
+  echo "${u:-clamav}"
+}
+uncomment_example() { [ -f "$1" ] && sed -i -E 's/^\s*Example\b/#Example/' "$1"; }
+set_conf() { # set_conf soubor Klíč Hodnota
+  local f=$1 k=$2 v=$3
+  if grep -qE "^\s*#?\s*$k\b" "$f"; then
+    sed -i -E "0,/^\s*#?\s*$k\b.*/s||$k $v|" "$f"
+  else
+    echo "$k $v" >> "$f"
+  fi
+}
+
+# Záloha: oficiální balíček ClamAV z GitHubu (Cisco-Talos), když ho distribuce nenabízí
+install_upstream() {
+  local arch ext url tmp
+  arch=$(uname -m)
+  case "$FAM" in fedora|suse) ext=rpm ;; debian) ext=deb ;; *) command -v rpm >/dev/null && ext=rpm || ext=deb ;; esac
+  command -v curl >/dev/null || die "Chybí curl."
+  log "Stahuji oficiální ClamAV z GitHubu (Cisco-Talos)…"
+  url=$(curl -fsSL https://api.github.com/repos/Cisco-Talos/clamav/releases/latest | python3 -c "
+import sys, json
+a = [x['browser_download_url'] for x in json.load(sys.stdin).get('assets', [])
+     if x['name'].endswith('.linux.$arch.$ext')]
+print(a[0] if a else '')")
+  [ -n "$url" ] || die "Oficiální balíček pro $arch/$ext nenalezen."
+  tmp=$(mktemp -d)
+  curl -fL --retry 3 -o "$tmp/clamav.$ext" "$url" || die "Stažení selhalo."
+  log "Instaluji $(basename "$url")…"
+  case "$ext" in
+    rpm) dnf install -y "$tmp/clamav.$ext" 2>&1 || rpm -Uvh "$tmp/clamav.$ext" 2>&1 ;;
+    deb) DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp/clamav.$ext" 2>&1 || dpkg -i "$tmp/clamav.$ext" 2>&1 ;;
+  esac
+  rm -rf "$tmp"
+  # upstream instaluje do /usr/local – připravíme uživatele, konfiguraci a databázi
+  id clamav >/dev/null 2>&1 || useradd -r -M -d /usr/local/share/clamav -s /sbin/nologin clamav
+  install -d -o clamav -g clamav /usr/local/share/clamav /var/log/clamav /run/clamav
+  for f in freshclam clamd; do
+    if [ ! -f /usr/local/etc/$f.conf ] && [ -f /usr/local/etc/$f.conf.sample ]; then
+      cp /usr/local/etc/$f.conf.sample /usr/local/etc/$f.conf
+      uncomment_example /usr/local/etc/$f.conf
+    fi
+  done
+  if [ -f /usr/local/etc/clamd.conf ]; then
+    set_conf /usr/local/etc/clamd.conf LocalSocket /run/clamav/clamd.ctl
+    set_conf /usr/local/etc/clamd.conf User clamav
+    set_conf /usr/local/etc/clamd.conf DatabaseDirectory /usr/local/share/clamav
+  fi
+  [ -f /usr/local/etc/freshclam.conf ] && set_conf /usr/local/etc/freshclam.conf DatabaseDirectory /usr/local/share/clamav
+  echo "d /run/clamav 0755 clamav clamav -" > /etc/tmpfiles.d/strazce-clamav.conf
+  for d in /usr/local/lib/systemd/system /usr/local/lib64/systemd/system; do
+    [ -d "$d" ] && cp -n "$d"/clamav-*.service /etc/systemd/system/ 2>/dev/null
+  done
+  systemctl daemon-reload
+  command -v clamscan >/dev/null || [ -x /usr/local/bin/clamscan ] || die "Instalace ClamAV selhala."
+  log "Oficiální ClamAV nainstalován."
+}
+
+install_pkgs() {
+  case "$FAM" in
+    fedora) dnf install -y clamav clamd clamav-freshclam clamav-data 2>&1 || dnf install -y clamav clamd clamav-update clamav-data 2>&1 ;;
+    debian) DEBIAN_FRONTEND=noninteractive apt-get install -y clamav clamav-daemon clamav-freshclam 2>&1 ;;
+    arch)   pacman -S --needed --noconfirm clamav 2>&1 ;;
+    suse)   zypper -n install clamav 2>&1 ;;
+    *) false ;;
+  esac
+  if ! command -v clamscan >/dev/null && [ ! -x /usr/local/bin/clamscan ]; then
+    log "Balíček z distribuce se nepodařilo nainstalovat – zkouším oficiální vydání."
+    install_upstream
+  fi
+}
+
+run_freshclam() {
+  local fu active=0
+  fu=$(fresh_unit)
+  if [ -n "$fu" ] && systemctl is-active --quiet "$fu"; then active=1; systemctl stop "$fu"; fi
+  uncomment_example "$(fresh_conf)"
+  freshclam --stdout 2>&1
+  local rc=$?
+  [ $active -eq 1 ] && systemctl start "$fu"
+  command -v clamdscan >/dev/null && clamdscan --reload >/dev/null 2>&1
+  return $rc
+}
+
+do_install() {
+  log "Instaluji antivirové jádro ClamAV ($FAM)…"
+  install_pkgs
+  DB=$(db_dir)
+  if ! ls "$DB"/main.c?d "$DB"/daily.c?d >/dev/null 2>&1; then
+    log "Stahuji virovou databázi (první stažení má cca 250 MB)…"
+    run_freshclam
+  fi
+}
+
+do_fresh_enable() {
+  uncomment_example "$(fresh_conf)"
+  fu=$(fresh_unit)
+  [ -n "$fu" ] || die "Služba freshclam není nainstalována."
+  # alespoň 12 kontrol denně
+  set_conf "$(fresh_conf)" Checks 12
+  systemctl enable --now "$fu" && log "Automatické aktualizace zapnuty ($fu)."
+}
+
+do_setup_clamd() {
+  log "Připravuji službu clamd (rychlé skenování a ochrana v reálném čase)…"
+  systemctl daemon-reload
+  [ -n "$(clamd_unit)" ] || { install_pkgs; systemctl daemon-reload; }
+  CONF=$(clamd_conf)
+  [ -n "$CONF" ] || die "Konfigurace clamd nenalezena."
+  uncomment_example "$CONF"
+  case "$FAM" in
+    fedora) SOCK=/run/clamd.scan/clamd.sock ;;
+    debian) SOCK=/var/run/clamav/clamd.ctl ;;
+    *)      SOCK=/run/clamav/clamd.ctl ;;
+  esac
+  grep -qE '^\s*LocalSocket\s' "$CONF" || set_conf "$CONF" LocalSocket "$SOCK"
+  set_conf "$CONF" LocalSocketMode 666
+  grep -qE '^\s*FixStaleSocket' "$CONF" || set_conf "$CONF" FixStaleSocket yes
+  set_conf "$CONF" SelfCheck 600
+  # ClamAV 1.x: příkazy pro verzi, statistiky a znovunačtení signatur jsou jinak vypnuté
+  for k in EnableVersionCommand EnableStatsCommand EnableReloadCommand; do
+    grep -qE "^\s*$k\b" "$CONF" && set_conf "$CONF" "$k" yes
+  done
+  if command -v setsebool >/dev/null 2>&1 && command -v getenforce >/dev/null && [ "$(getenforce)" != "Disabled" ]; then
+    setsebool -P antivirus_can_scan_system 1 && log "SELinux: antivirus_can_scan_system=1"
+  fi
+  DB=$(db_dir)
+  if ! ls "$DB"/main.c?d "$DB"/daily.c?d >/dev/null 2>&1; then
+    log "Stahuji první databázi (může trvat několik minut)…"
+    run_freshclam
+  fi
+  CU=$(clamd_unit)
+  [ -n "$CU" ] || die "Služba clamd nenalezena."
+  systemctl enable "$CU" && systemctl restart "$CU" || die "clamd se nepodařilo spustit (journalctl -u $CU)."
+  FU=$(fresh_unit); [ -n "$FU" ] && systemctl enable --now "$FU"
+  for i in $(seq 1 60); do
+    [ -S "$SOCK" ] || [ -S "$(grep -E '^\s*LocalSocket\s' "$CONF" | awk '{print $2}')" ] && break
+    sleep 1
+  done
+  # Fedora: /run/clamd.scan má práva 0710 (jen virusgroup) → uživatel se k soketu nedostane.
+  # Zpřístupníme složku (soket má 666) a uložíme to i pro další starty přes tmpfiles.d.
+  SOCKP=$(grep -E '^\s*LocalSocket\s' "$CONF" | awk '{print $2}' | head -1)
+  SD=$(dirname "${SOCKP:-$SOCK}")
+  if [ -d "$SD" ] && [ "$SD" != "/run" ] && [ "$SD" != "/tmp" ]; then
+    echo "d $SD 0755 $(stat -c %U "$SD") $(stat -c %G "$SD") -" > /etc/tmpfiles.d/strazce-clamd.conf
+    chmod 0755 "$SD"
+    log "Soket clamd zpřístupněn ($SD)."
+  fi
+  log "clamd běží ($CU)."
+}
+
+first_setup() {
+  # Kompletní první nastavení jedním ověřením – průběh pro GUI značkami @@KROK
+  echo "@@KROK 1"
+  if ! command -v clamscan >/dev/null && [ ! -x /usr/local/bin/clamscan ] || [ -z "$(clamd_unit)" ] || [ -z "$(fresh_unit)" ]; then
+    log "Instaluji antivirové jádro ClamAV…"
+    install_pkgs
+    systemctl daemon-reload
+  fi
+  log "Jádro ClamAV je připraveno."
+  echo "@@KROK 2"
+  DB=$(db_dir)
+  if ls "$DB"/main.c?d "$DB"/daily.c?d >/dev/null 2>&1; then
+    log "Kontroluji nejnovější virovou databázi…"
+    run_freshclam || log "WARNING: Aktualizace se teď nepovedla, použije se stávající databáze."
+  else
+    log "Stahuji virovou databázi (cca 250 MB, jen poprvé)…"
+    run_freshclam || die "Virovou databázi se nepodařilo stáhnout – zkontrolujte připojení k internetu."
+  fi
+  echo "@@KROK 3"
+  do_setup_clamd
+  echo "@@KROK 4"
+  do_fresh_enable
+  echo "@@HOTOVO"
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  status)
+    echo "distro=$FAM"
+    echo "clamd_conf=$(clamd_conf)"
+    echo "clamd_unit=$(clamd_unit)"
+    echo "fresh_unit=$(fresh_unit)"
+    echo "db_dir=$(db_dir)"
+    ;;
+
+  install-clamav) do_install ;;
+
+  update)
+    log "Aktualizuji virovou databázi…"
+    run_freshclam
+    ;;
+
+  freshclam-enable) do_fresh_enable ;;
+
+  freshclam-disable)
+    fu=$(fresh_unit)
+    [ -n "$fu" ] && systemctl disable --now "$fu" && log "Automatické aktualizace vypnuty."
+    ;;
+
+  setup-clamd) do_setup_clamd ;;
+
+  first-setup) first_setup ;;
+
+
+  onaccess-enable)
+    [ $# -ge 1 ] || die "Chybí sledované cesty."
+    CONF=$(clamd_conf); [ -n "$CONF" ] || die "Nejprve nastavte clamd."
+    sed -i '/^# >>> strazce onaccess/,/^# <<< strazce onaccess/d' "$CONF"
+    sed -i -E 's/^\s*(OnAccess[A-Za-z]+)/#\1/' "$CONF"
+    {
+      echo "# >>> strazce onaccess (spravuje Strážce)"
+      for p in "$@"; do
+        case "$p" in /*) [ -d "$p" ] && echo "OnAccessIncludePath $p" ;; esac
+      done
+      echo "OnAccessPrevention yes"
+      echo "OnAccessExtraScanning yes"
+      echo "OnAccessExcludeUname $(clamd_user)"
+      echo "OnAccessMaxFileSize 100M"
+      echo "OnAccessMaxThreads 4"
+      echo "# <<< strazce onaccess"
+    } >> "$CONF"
+    CLAMONACC=$(command -v clamonacc || echo /usr/sbin/clamonacc)
+    [ -x "$CLAMONACC" ] || die "clamonacc není nainstalován."
+    for u in clamav-clamonacc.service clamonacc.service; do unit_exists "$u" && systemctl disable --now "$u" 2>/dev/null; done
+    cat > /etc/systemd/system/strazce-onaccess.service <<EOF
+[Unit]
+Description=Strážce – ochrana při přístupu k souborům (clamonacc)
+After=$(clamd_unit)
+Requires=$(clamd_unit)
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'for i in \$(seq 1 120); do clamdscan --ping 1 >/dev/null 2>&1 && exit 0; sleep 1; done; exit 0'
+ExecStart=$CLAMONACC -F --fdpass --config-file=$CONF --log=/var/log/strazce-onaccess.log
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl restart "$(clamd_unit)"
+    systemctl enable --now strazce-onaccess.service && log "Ochrana při přístupu zapnuta."
+    ;;
+
+  onaccess-disable)
+    systemctl disable --now strazce-onaccess.service 2>/dev/null
+    CONF=$(clamd_conf)
+    [ -n "$CONF" ] && sed -i '/^# >>> strazce onaccess/,/^# <<< strazce onaccess/d' "$CONF"
+    rm -f /etc/systemd/system/strazce-onaccess.service
+    systemctl daemon-reload
+    log "Ochrana při přístupu vypnuta."
+    ;;
+
+  sync-signatures)
+    SRC=${1:-}; [ -d "$SRC" ] || die "Složka signatur neexistuje."
+    case "$SRC" in /home/*/.local/share/strazce/signatury|/root/.local/share/strazce/signatury) ;; *) die "Neplatná složka." ;; esac
+    DB=$(db_dir)
+    rm -f "$DB"/strazce-*
+    OWNER=$(stat -c %U:%G "$DB")
+    for f in "$SRC"/*; do
+      [ -f "$f" ] && [ ! -L "$f" ] || continue
+      b=$(basename "$f")
+      case "$b" in *.ndb|*.hdb|*.hsb|*.mdb|*.msb|*.ldb|*.yar|*.yara|*.cdb|*.ign2|*.sfp|*.fp|*.cbc|*.pdb|*.wdb|*.ftm) ;; *) continue ;; esac
+      case "$b" in strazce-*) t="$b" ;; *) t="strazce-imp-$b" ;; esac
+      install -m 0644 "$f" "$DB/$t" && chown "$OWNER" "$DB/$t"
+      log "Aktivováno: $t"
+    done
+    command -v clamdscan >/dev/null && clamdscan --reload 2>&1
+    ;;
+
+  quarantine-take)
+    SRC=${1:-}; DST=${2:-}; UIDN=${3:-}
+    [ -f "$SRC" ] && [ ! -L "$SRC" ] || die "Zdroj není běžný soubor."
+    [[ "$UIDN" =~ ^[0-9]+$ ]] || die "Neplatné UID."
+    HOMED=$(getent passwd "$UIDN" | cut -d: -f6)
+    case "$DST" in "$HOMED"/.local/share/strazce/karantena/*.raw) ;; *) die "Neplatný cíl." ;; esac
+    [[ "$DST" != *..* ]] || die "Neplatný cíl."
+    cp --preserve=mode,timestamps "$SRC" "$DST" && rm -f "$SRC" || die "Přesun selhal."
+    chown "$UIDN" "$DST"; chmod 600 "$DST"
+    log "Přesunuto."
+    ;;
+
+  remove)
+    F=${1:-}; [ -f "$F" ] && [ ! -L "$F" ] || die "Není běžný soubor."
+    rm -f -- "$F" && log "Smazáno: $F"
+    ;;
+
+  scan)
+    # povolené jsou pouze bezpečné přepínače clamscan (žádné --move/--remove/--log/--copy)
+    ARGS=()
+    for a in "$@"; do
+      case "$a" in
+        --move*|--copy*|--remove*|--log*|-l|--tempdir*|--leave-temps*|--debug|--gen-json*|--dumpcerts|--bytecode-unsigned*)
+          die "Nepovolený přepínač: $a" ;;
+        --*) ARGS+=("$a") ;;
+        *) die "Nepovolený argument: $a" ;;
+      esac
+    done
+    exec nice -n 10 clamscan "${ARGS[@]}"
+    ;;
+
+  install-package)
+    F=${1:-}
+    case "$(basename "$F")" in strazce*) ;; *) die "Neplatný balíček." ;; esac
+    [ -f "$F" ] || die "Soubor neexistuje."
+    case "$F" in
+      *.rpm) dnf install -y "$F" 2>&1 || zypper -n install --allow-unsigned-rpm "$F" 2>&1 ;;
+      *.deb) DEBIAN_FRONTEND=noninteractive apt-get install -y "$F" 2>&1 ;;
+      *.pkg.tar.zst) pacman -U --noconfirm "$F" 2>&1 ;;
+      *) die "Neznámý formát balíčku." ;;
+    esac
+    ;;
+
+  *)
+    echo "Použití: strazce-helper {status|first-setup|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
+    exit 1
+    ;;
+esac

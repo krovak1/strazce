@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Strážce
+GenericName=Antivirus
+Comment=Antivirová ochrana postavená na ClamAV
+Exec=strazce %F
+Icon=strazce
+Terminal=false
+Categories=System;Security;Utility;
+Keywords=antivirus;virus;clamav;malware;bezpečnost;ochrana;
+StartupWMClass=strazce
+Actions=SmartScan;Update;
+
+[Desktop Action SmartScan]
+Name=Chytrá kontrola
+Exec=strazce --scan smart
+
+[Desktop Action Update]
+Name=Aktualizovat virovou databázi
+Exec=strazce --update

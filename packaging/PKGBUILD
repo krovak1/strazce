@@ -1,0 +1,16 @@
+# Maintainer: Marek Chromý <marekchromy@seznam.cz>
+pkgname=strazce
+pkgver=1.0.4
+pkgrel=1
+pkgdesc="Strážce – antivirus pro Linux postavený na ClamAV"
+arch=('any')
+url="https://github.com/krovak1/strazce"
+license=('GPL-3.0-or-later')
+depends=('python' 'python-pyqt6' 'qt6-svg' 'python-watchdog' 'clamav' 'polkit' 'libnotify')
+source=("strazce-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/strazce-$pkgver"
+  bash packaging/install-files.sh "$pkgdir"
+}

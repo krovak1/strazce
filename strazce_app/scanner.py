@@ -1,0 +1,333 @@
+"""Kontrola souborů přes clamscan (plné využití všech přepínačů) s průběhem, pauzou a zrušením."""
+import os
+import signal
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+
+from .config import HOME, DOWNLOADS, DESKTOP, DOCUMENTS, QUARANTINE_DIR, SIGNATURES_DIR, DATA_DIR
+from . import clamav, database, system
+
+NETWORK_FS = {"cifs", "smb3", "smbfs", "nfs", "nfs4", "fuse.sshfs", "fuse.rclone", "davfs",
+              "fuse.gvfsd-fuse", "9p", "afs", "ceph", "glusterfs", "fuse.pcloud", "fuse.s3fs"}
+VIRTUAL_FS = {"proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securityfs", "pstore",
+              "debugfs", "tracefs", "bpf", "mqueue", "hugetlbfs", "configfs", "fusectl", "autofs",
+              "binfmt_misc", "efivarfs", "rpc_pipefs", "nsfs", "squashfs", "overlay"}
+
+SCAN_KINDS = {
+    "smart": "Chytrá kontrola",
+    "full": "Úplná kontrola počítače",
+    "custom": "Vlastní kontrola",
+    "usb": "Kontrola výměnného média",
+    "file": "Kontrola souborů",
+}
+
+
+def smart_targets():
+    cands = [DOWNLOADS, DESKTOP, DOCUMENTS, "/tmp", "/var/tmp", "/dev/shm",
+             os.path.join(HOME, ".local", "bin"), os.path.join(HOME, ".local", "share", "applications"),
+             os.path.join(HOME, ".config", "autostart"), os.path.join(HOME, ".mozilla"),
+             os.path.join(HOME, ".thunderbird"), os.path.join(HOME, ".wine", "drive_c"),
+             os.path.join(HOME, "bin"), os.path.join(HOME, ".ssh"),
+             os.path.join(HOME, ".config", "google-chrome", "Default", "Extensions"),
+             os.path.join(HOME, ".config", "chromium", "Default", "Extensions")]
+    return [p for p in cands if os.path.isdir(p)]
+
+
+def full_targets():
+    return ["/"]
+
+
+def mount_table():
+    out = []
+    try:
+        with open("/proc/mounts", encoding="utf-8") as f:
+            for line in f:
+                p = line.split()
+                if len(p) >= 3:
+                    out.append((p[1].replace("\\040", " "), p[2]))
+    except OSError:
+        pass
+    return out
+
+
+class ScanJob:
+    """Spustitelné i bez GUI. Callbacky volá z pracovního vlákna."""
+
+    def __init__(self, targets, kind, c, on_progress=None, on_threat=None, on_phase=None,
+                 action=None, use_root=False, include_network=False):
+        self.targets = [os.path.abspath(t) for t in targets]
+        self.kind = kind
+        self.c = c
+        self.on_progress = on_progress or (lambda *a: None)
+        self.on_threat = on_threat or (lambda *a: None)
+        self.on_phase = on_phase or (lambda *a: None)
+        self.action = action or c.get("detection_action")
+        self.use_root = use_root
+        self.include_network = include_network
+        self.proc = None
+        self._cancel = threading.Event()
+        self._paused = False
+        self.threats = []          # [(path, signature)]
+        self.errors = []
+        self.files_total = 0
+        self.files_done = 0
+        self.bytes_total = 0
+        self.bytes_done = 0
+        self.started = None
+        self.finished = None
+        self.status = "pending"
+        self.current = ""
+
+    # ------------------------------------------------------------ řízení
+    def cancel(self):
+        self._cancel.set()
+        if self.proc and self.proc.poll() is None:
+            try:
+                if self._paused:
+                    self.proc.send_signal(signal.SIGCONT)
+                self.proc.terminate()
+            except OSError:
+                pass
+
+    def pause(self):
+        if self.proc and self.proc.poll() is None and not self._paused:
+            self.proc.send_signal(signal.SIGSTOP)
+            self._paused = True
+
+    def resume(self):
+        if self.proc and self._paused:
+            self.proc.send_signal(signal.SIGCONT)
+            self._paused = False
+
+    @property
+    def paused(self):
+        return self._paused
+
+    # ------------------------------------------------------------ sběr souborů
+    def _excluded_prefixes(self):
+        ex = list(self.c.get("exclusions") or [])
+        ex += [QUARANTINE_DIR, SIGNATURES_DIR, DATA_DIR, clamav.db_dir()]
+        for mp, fs in mount_table():
+            if fs in VIRTUAL_FS or (fs in NETWORK_FS and not self.include_network):
+                if mp != "/" and not any(t == mp or t.startswith(mp + "/") for t in self.targets):
+                    ex.append(mp)
+        return [e.rstrip("/") for e in ex if e]
+
+    def _collect(self, listfile):
+        excl = self._excluded_prefixes()
+        exts = tuple(e.lower() if e.startswith(".") else "." + e.lower()
+                     for e in (self.c.get("exclude_ext") or []))
+        max_size = int(self.c.get("max_filesize_mb")) * 1024 * 1024
+        seen_dirs = set()
+        sizes = []
+        last_emit = 0
+
+        def is_excl(p):
+            return any(p == e or p.startswith(e + "/") for e in excl)
+
+        def add(path, st):
+            nonlocal last_emit
+            if "\n" in path:
+                return
+            listfile.write(path + "\n")
+            sizes.append(min(st.st_size, max_size))
+            if time.monotonic() - last_emit > 0.15:
+                last_emit = time.monotonic()
+                self.on_phase("collect", len(sizes), path)
+
+        for t in self.targets:
+            if self._cancel.is_set():
+                break
+            try:
+                st = os.lstat(t)
+            except OSError:
+                continue
+            if stat.S_ISREG(st.st_mode):
+                if not is_excl(t):
+                    add(t, st)
+                continue
+            stack = [t]
+            while stack and not self._cancel.is_set():
+                d = stack.pop()
+                if is_excl(d):
+                    continue
+                try:
+                    dst = os.stat(d)
+                    key = (dst.st_dev, dst.st_ino)
+                    if key in seen_dirs:
+                        continue
+                    seen_dirs.add(key)
+                    with os.scandir(d) as it:
+                        for e in it:
+                            try:
+                                if e.is_symlink():
+                                    continue
+                                if e.is_dir(follow_symlinks=False):
+                                    stack.append(e.path)
+                                elif e.is_file(follow_symlinks=False):
+                                    if exts and e.name.lower().endswith(exts):
+                                        continue
+                                    if not is_excl(e.path):
+                                        add(e.path, e.stat(follow_symlinks=False))
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+        return sizes
+
+    # ------------------------------------------------------------ hlavní běh
+    def run(self):
+        self.started = time.time()
+        self.status = "running"
+        exe = clamav.which("clamscan")
+        if not exe:
+            self.status = "error"
+            self.errors.append("ClamAV (clamscan) není nainstalován")
+            self._finish()
+            return self
+        self.on_phase("collect", 0, "")
+        with tempfile.NamedTemporaryFile("w", prefix="strazce-seznam-", suffix=".txt",
+                                         delete=False, encoding="utf-8", errors="surrogateescape") as lf:
+            listname = lf.name
+            sizes = self._collect(lf)
+        os.chmod(listname, 0o644)
+        self.files_total = len(sizes)
+        self.bytes_total = sum(sizes)
+        if self._cancel.is_set():
+            os.unlink(listname)
+            self.status = "cancelled"
+            self._finish()
+            return self
+        if not sizes:
+            os.unlink(listname)
+            self.status = "done"
+            self._finish()
+            return self
+
+        args = clamav.build_clamscan_args(self.c) + ["--no-summary", "--stdout", "--file-list=" + listname]
+        self.on_phase("loading", self.files_total, "")
+        try:
+            if self.use_root:
+                self.proc = system.helper_popen(["scan"] + args)
+            else:
+                self.proc = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                             text=True, bufsize=1, errors="surrogateescape",
+                                             preexec_fn=lambda: os.nice(10))
+        except OSError as e:
+            self.errors.append(str(e))
+            self.status = "error"
+            os.unlink(listname)
+            self._finish()
+            return self
+
+        loaded = False
+        last_path = None
+        for raw in self.proc.stdout:
+            line = raw.rstrip("\n")
+            if not line or line.startswith("LibClamAV") or line.startswith("WARNING"):
+                if "ERROR" in line or "Error" in line:
+                    self.errors.append(line)
+                continue
+            if ": " not in line:
+                continue
+            path, res = line.rsplit(": ", 1)
+            if not loaded:
+                loaded = True
+                self.on_phase("scan", self.files_total, "")
+            if path != last_path:
+                if self.files_done < len(sizes):
+                    self.bytes_done += sizes[self.files_done]
+                self.files_done += 1
+                last_path = path
+            self.current = path
+            if res.endswith(" FOUND"):
+                sig = res[:-6].strip()
+                self.threats.append((path, sig))
+                self.on_threat(path, sig)
+            elif res.endswith("ERROR") or "Access denied" in res or "Can't" in res:
+                self.errors.append(f"{path}: {res}")
+            self.on_progress(self.files_done, self.files_total, self.bytes_done, self.bytes_total, path,
+                             len(self.threats))
+        rc = self.proc.wait()
+        try:
+            os.unlink(listname)
+        except OSError:
+            pass
+        if self._cancel.is_set():
+            self.status = "cancelled"
+        elif rc in (0, 1):
+            self.status = "done"
+        else:
+            self.status = "done" if self.files_done else "error"
+            if not self.files_done:
+                self.errors.append(f"clamscan skončil s chybou {rc}")
+        self._finish()
+        return self
+
+    def _finish(self):
+        self.finished = time.time()
+        kind_label = SCAN_KINDS.get(self.kind, self.kind)
+        database.add_scan(self.started, self.finished, self.kind, "\n".join(self.targets), self.files_done,
+                          len(self.threats), len(self.errors), self.bytes_done, self.status)
+        dur = int(self.finished - (self.started or self.finished))
+        if self.status == "cancelled":
+            database.log("scan", "info", f"{kind_label} zrušena", f"Zkontrolováno {self.files_done} souborů")
+        elif self.threats:
+            database.log("scan", "danger", f"{kind_label}: nalezeno hrozeb {len(self.threats)}",
+                         "\n".join(f"{p} → {s}" for p, s in self.threats[:50]))
+        elif self.status == "error":
+            database.log("scan", "warning", f"{kind_label} selhala", "\n".join(self.errors[:10]))
+        else:
+            database.log("scan", "success", f"{kind_label}: bez hrozeb",
+                         f"Zkontrolováno {self.files_done} souborů za {dur // 60} min {dur % 60} s")
+        for p, s in self.threats:
+            if self.action == "log":
+                database.add_threat(p, s, self.kind, "jen zaznamenáno")
+
+
+def apply_quarantine(threats, source):
+    from . import quarantine
+    results = []
+    done = set()
+    for path, sig in threats:
+        if path in done:
+            continue
+        done.add(path)
+        ok, msg = quarantine.quarantine(path, sig, source)
+        results.append((path, sig, ok, msg))
+    return results
+
+
+def run_headless(kind, targets=None):
+    """Plánovaná/CLI kontrola bez okna – výsledek do protokolu a oznámení."""
+    from .config import cfg
+    c = cfg()
+    database.init()
+    if kind == "smart":
+        targets = smart_targets()
+    elif kind == "full":
+        targets = full_targets()
+    targets = targets or smart_targets()
+    job = ScanJob(targets, kind, c)
+    job.run()
+    c.set("last_scan", time.time())
+    if kind == "full":
+        c.set("last_full_scan", time.time())
+    if job.threats:
+        if c.get("detection_action") in ("quarantine", "ask"):
+            res = apply_quarantine(job.threats, kind)
+            n = sum(1 for r in res if r[2])
+            system.notify("Strážce: nalezeny hrozby", f"{len(job.threats)} nálezů, {n} přesunuto do karantény.",
+                          "critical", "security-low")
+        else:
+            system.notify("Strážce: nalezeny hrozby", f"{len(job.threats)} nálezů – otevřete Strážce.",
+                          "critical", "security-low")
+    elif c.get("notify"):
+        system.notify("Strážce: kontrola dokončena", f"Bez hrozeb ({job.files_done} souborů).")
+    for p, s in job.threats:
+        print(f"NALEZENO: {p}: {s}")
+    print(f"Zkontrolováno: {job.files_done}, hrozby: {len(job.threats)}, stav: {job.status}")
+    return 1 if job.threats else 0

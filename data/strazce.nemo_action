@@ -1,0 +1,7 @@
+[Nemo Action]
+Name=Zkontrolovat na viry (Strážce)
+Comment=Antivirová kontrola vybraných souborů
+Exec=strazce --scan-path %F
+Icon-Name=strazce
+Selection=Any
+Extensions=any;

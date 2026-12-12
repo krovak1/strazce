@@ -1,0 +1,213 @@
+"""Ochrana v reálném čase na úrovni uživatele: sleduje složky (inotify) a nové/změněné soubory
+okamžitě posílá do clamd. Bez clamd přepne do omezeného režimu (dávky přes clamscan)."""
+import os
+import queue
+import subprocess
+import tempfile
+import threading
+import time
+
+from . import clamav, database
+
+try:
+    from watchdog.observers import Observer
+    from watchdog.events import FileSystemEventHandler
+    HAVE_WATCHDOG = True
+except ImportError:  # pragma: no cover
+    HAVE_WATCHDOG = False
+    FileSystemEventHandler = object
+
+PARTIAL = (".part", ".crdownload", ".download", ".partial", ".tmp", ".swp", ".~lock", ".kate-swp",
+           ".!qB", ".aria2")
+DEBOUNCE = 1.2
+
+
+class _Handler(FileSystemEventHandler):
+    def __init__(self, guard):
+        super().__init__()
+        self.guard = guard
+
+    def on_closed(self, event):
+        if not event.is_directory:
+            self.guard.enqueue(event.src_path)
+
+    def on_moved(self, event):
+        if not event.is_directory:
+            self.guard.enqueue(event.dest_path)
+
+    def on_created(self, event):
+        # u některých FS (FUSE) nechodí close_write – created + debounce to pokryje
+        if not event.is_directory:
+            self.guard.enqueue(event.src_path)
+
+    def on_modified(self, event):
+        if not event.is_directory:
+            self.guard.enqueue(event.src_path)
+
+
+class RealtimeGuard:
+    def __init__(self, c, on_threat, on_status=None, exclusions=()):
+        self.c = c
+        self.on_threat = on_threat
+        self.on_status = on_status or (lambda *a: None)
+        self.observer = None
+        self.pending = {}
+        self.lock = threading.Lock()
+        self.q = queue.Queue()
+        self.running = False
+        self.mode = "off"          # off | clamd | limited
+        self.scanned = 0
+        self.detected = 0
+        self.exclusions = list(exclusions)
+        self.paths = []
+        self.skip_until = {}
+
+    def skip(self, path, seconds=10):
+        """Dočasně neskenovat (např. soubor právě obnovený z karantény)."""
+        self.skip_until[path] = time.monotonic() + seconds
+
+    # ---------------------------------------------------------------
+    def start(self):
+        if not HAVE_WATCHDOG:
+            self.mode = "off"
+            self.on_status("off", "Chybí knihovna watchdog (python3-watchdog)")
+            return False
+        self.stop()
+        self.paths = [p for p in self.c.get("realtime_paths") if os.path.isdir(p)]
+        if not self.paths:
+            self.on_status("off", "Nejsou nastavené žádné sledované složky")
+            return False
+        self.observer = Observer()
+        h = _Handler(self)
+        for p in self.paths:
+            try:
+                self.observer.schedule(h, p, recursive=(p not in ("/tmp", "/var/tmp")))
+            except OSError as e:
+                database.log("realtime", "warning", f"Nelze sledovat {p}", str(e))
+        self.observer.daemon = True
+        self.observer.start()
+        self.running = True
+        threading.Thread(target=self._debouncer, daemon=True).start()
+        threading.Thread(target=self._worker, daemon=True).start()
+        self._detect_mode()
+        return True
+
+    def _detect_mode(self):
+        if clamav.Clamd(timeout=3).ping():
+            self.mode = "clamd"
+            self.on_status("clamd", "Aktivní – okamžitá kontrola přes clamd")
+        else:
+            self.mode = "limited"
+            self.on_status("limited", "Omezený režim – služba clamd neběží")
+
+    def stop(self):
+        self.running = False
+        if self.observer:
+            try:
+                self.observer.stop()
+                self.observer.join(timeout=3)
+            except Exception:
+                pass
+            self.observer = None
+        self.mode = "off"
+        self.on_status("off", "Vypnuto")
+
+    # ---------------------------------------------------------------
+    def enqueue(self, path):
+        name = os.path.basename(path)
+        if self.skip_until.get(path, 0) > time.monotonic():
+            return
+        if name.endswith(PARTIAL) or name.startswith(".goutputstream") or "/.cache/" in path:
+            return
+        if any(path == e or path.startswith(e.rstrip("/") + "/") for e in self.exclusions):
+            return
+        with self.lock:
+            self.pending[path] = time.monotonic()
+
+    def _debouncer(self):
+        while self.running:
+            time.sleep(0.4)
+            now = time.monotonic()
+            ready = []
+            with self.lock:
+                for p, t in list(self.pending.items()):
+                    if now - t >= DEBOUNCE:
+                        ready.append(p)
+                        del self.pending[p]
+            for p in ready:
+                self.q.put(p)
+
+    def _worker(self):
+        last_mode_check = time.monotonic()
+        while self.running:
+            try:
+                path = self.q.get(timeout=1)
+            except queue.Empty:
+                if time.monotonic() - last_mode_check > 30:
+                    last_mode_check = time.monotonic()
+                    old = self.mode
+                    self._detect_mode()
+                    if old != self.mode:
+                        database.log("realtime", "info", f"Ochrana v reálném čase: režim {self.mode}")
+                continue
+            batch = [path]
+            if self.mode == "limited":
+                # bez clamd sbíráme dávku, protože každé spuštění clamscan načítá celou databázi
+                deadline = time.monotonic() + 4
+                while time.monotonic() < deadline:
+                    try:
+                        batch.append(self.q.get(timeout=0.5))
+                    except queue.Empty:
+                        pass
+            batch = [p for p in dict.fromkeys(batch) if os.path.isfile(p) and not os.path.islink(p)]
+            if not batch:
+                continue
+            max_b = int(self.c.get("max_filesize_mb")) * 1024 * 1024
+            batch = [p for p in batch if self._size(p) <= max_b]
+            if self.mode == "clamd":
+                self._scan_clamd(batch)
+            else:
+                self._scan_clamscan(batch)
+
+    @staticmethod
+    def _size(p):
+        try:
+            return os.path.getsize(p)
+        except OSError:
+            return 1 << 62
+
+    def _scan_clamd(self, batch):
+        cl = clamav.Clamd(timeout=120)
+        for p in batch:
+            try:
+                state, sig = cl.scan_file(p)
+            except clamav.ClamdError:
+                self.mode = "limited"
+                self._scan_clamscan([p])
+                continue
+            self.scanned += 1
+            if state == "FOUND":
+                self.detected += 1
+                self.on_threat(p, sig)
+
+    def _scan_clamscan(self, batch):
+        exe = clamav.which("clamscan")
+        if not exe:
+            return
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt", encoding="utf-8") as f:
+            f.write("\n".join(batch) + "\n")
+            lst = f.name
+        try:
+            r = subprocess.run([exe] + clamav.build_clamscan_args(self.c) +
+                               ["--no-summary", "--stdout", "--infected", "--file-list=" + lst],
+                               capture_output=True, text=True, timeout=600)
+            for line in r.stdout.splitlines():
+                if line.endswith(" FOUND") and ": " in line:
+                    p, res = line.rsplit(": ", 1)
+                    self.detected += 1
+                    self.on_threat(p, res[:-6].strip())
+            self.scanned += len(batch)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        finally:
+            os.unlink(lst)
