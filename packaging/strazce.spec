@@ -1,5 +1,5 @@
 Name:           strazce
-Version:        1.0.6
+Version:        1.0.7
 Release:        1%{?dist}
 Summary:        Strážce – antivirus pro Linux postavený na ClamAV
 License:        GPL-3.0-or-later
@@ -46,6 +46,10 @@ if [ $1 -eq 0 ]; then
 fi
 
 %changelog
+* Sat Dec 12 2026 Marek Chromý <marekchromy@seznam.cz> - 1.0.7-1
+- Oprava: vlastní kontrola a kontrola USB/dalších disků v /run/media našla vždy 0 souborů
+- Vlastní kontrola: výběr složky, souborů nebo připojeného disku; úplná kontrola zahrnuje místní disky
+
 * Sat Dec 12 2026 Marek Chromý <marekchromy@seznam.cz> - 1.0.6-1
 - Ochrana v reálném čase: autotest clamd, záloha přes stream a clamscan (SELinux), vlákno ochrany nikdy tiše nespadne
 - Test ochrany ukazuje podrobnou diagnostiku

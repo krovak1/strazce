@@ -15,7 +15,28 @@ NETWORK_FS = {"cifs", "smb3", "smbfs", "nfs", "nfs4", "fuse.sshfs", "fuse.rclone
               "fuse.gvfsd-fuse", "9p", "afs", "ceph", "glusterfs", "fuse.pcloud", "fuse.s3fs"}
 VIRTUAL_FS = {"proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "securityfs", "pstore",
               "debugfs", "tracefs", "bpf", "mqueue", "hugetlbfs", "configfs", "fusectl", "autofs",
-              "binfmt_misc", "efivarfs", "rpc_pipefs", "nsfs", "squashfs", "overlay"}
+              "binfmt_misc", "efivarfs", "rpc_pipefs", "nsfs", "squashfs", "overlay", "fuse.portal"}
+
+
+def under(p, base):
+    return p == base or p.startswith(base.rstrip("/") + "/")
+
+
+def make_excluder(exclusions, explicit):
+    """Vrátí funkci, která rozhodne, zda je cesta vyloučená. Výslovně zvolené cíle (vybraná složka,
+    flashka v /run/media, sledovaná složka) mají přednost před obecnými výjimkami, které je obsahují."""
+    excl = [e.rstrip("/") for e in exclusions if e and e.rstrip("/")]     # "/" by vyloučilo vše → ignorovat
+    allow = [t.rstrip("/") or "/" for t in explicit if any(under(t, e) and t.rstrip("/") != e for e in excl)]
+
+    def is_excl(p):
+        if not any(under(p, e) for e in excl):
+            return False
+        # vyloučené jen tehdy, pokud nejde o výslovně zvolený cíl, nebo pokud je výjimka ještě hlouběji v cíli
+        for a in allow:
+            if under(p, a) and not any(under(p, e) and under(e, a) and e != a for e in excl):
+                return False
+        return True
+    return is_excl
 
 SCAN_KINDS = {
     "smart": "Chytrá kontrola",
@@ -38,7 +59,17 @@ def smart_targets():
 
 
 def full_targets():
-    return ["/"]
+    # celý systém + připojené místní disky a flashky (/run/media, /media); síťové disky se vynechají
+    return ["/"] + local_mounts()
+
+
+def local_mounts():
+    out = []
+    for mp, fs in mount_table():
+        if (mp.startswith("/run/media/") or mp.startswith("/media/")) and fs not in NETWORK_FS \
+                and fs not in VIRTUAL_FS:
+            out.append(mp)
+    return sorted(set(out))
 
 
 def mount_table():
@@ -127,10 +158,11 @@ class ScanJob:
             if fs in VIRTUAL_FS or (fs in NETWORK_FS and not self.include_network):
                 if mp != "/" and not any(t == mp or t.startswith(mp + "/") for t in self.targets):
                     ex.append(mp)
-        return [e.rstrip("/") for e in ex if e]
+        return [e.rstrip("/") for e in ex if e and e.rstrip("/")]
 
     def _collect(self, listfile):
         excl = self._excluded_prefixes()
+        self.excluded_used = excl
         exts = tuple(e.lower() if e.startswith(".") else "." + e.lower()
                      for e in (self.c.get("exclude_ext") or []))
         max_size = int(self.c.get("max_filesize_mb")) * 1024 * 1024
@@ -138,8 +170,7 @@ class ScanJob:
         sizes = []
         last_emit = 0
 
-        def is_excl(p):
-            return any(p == e or p.startswith(e + "/") for e in excl)
+        is_excl = make_excluder(excl, self.targets)
 
         def add(path, st):
             nonlocal last_emit

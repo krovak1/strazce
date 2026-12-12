@@ -61,6 +61,7 @@ class RealtimeGuard:
         self.exclusions = list(exclusions)
         self.paths = []
         self.skip_until = {}
+        self._excl = None
         # diagnostika (zobrazuje se v testu ochrany a v Nástrojích)
         self.events = 0
         self.last_error = None
@@ -79,6 +80,7 @@ class RealtimeGuard:
             return False
         self.stop()
         self.paths = [p for p in self.c.get("realtime_paths") if os.path.isdir(p)]
+        self._excl = None
         if not self.paths:
             self.on_status("off", "Nejsou nastavené žádné sledované složky")
             return False
@@ -134,7 +136,10 @@ class RealtimeGuard:
             return
         if name.endswith(PARTIAL) or name.startswith(".goutputstream") or "/.cache/" in path:
             return
-        if any(path == e or path.startswith(e.rstrip("/") + "/") for e in self.exclusions):
+        if self._excl is None:
+            from .scanner import make_excluder
+            self._excl = make_excluder(self.exclusions, self.paths)
+        if self._excl(path):
             return
         with self.lock:
             self.pending[path] = time.monotonic()

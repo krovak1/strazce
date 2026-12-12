@@ -387,3 +387,30 @@ def test_realtime_threat_handler_crash_is_contained(tmp_path):
     g = realtime.RealtimeGuard(c, lambda p, s: 1 / 0)
     g._hit("/x", "Sig")
     assert g.detected == 1 and "Zpracování" in g.last_error
+
+
+# ------------------------------------------------------------ výslovně zvolené cíle mají přednost před výjimkami
+@needs_clam
+def test_scan_external_disk_under_run(tmp_path):
+    base = "/run/media/strazce-test/Disk"
+    try:
+        os.makedirs(base + "/slozka", exist_ok=True)
+    except PermissionError:
+        pytest.skip("nelze vytvořit /run/media")
+    open(base + "/slozka/e.com", "wb").write(EICAR)
+    open(base + "/a.txt", "w").write("čistý obsah souboru")
+    try:
+        for kind in ("custom", "usb"):
+            j = scanner.ScanJob([base], kind, cfg(), action="log").run()
+            assert j.files_total == 2 and len(j.threats) == 1, kind
+    finally:
+        shutil.rmtree("/run/media/strazce-test", ignore_errors=True)
+
+
+def test_excluder_rules():
+    from strazce_app.scanner import make_excluder
+    ex = ["/proc", "/run", "/home/m/.local/share/strazce", "/"]
+    f = make_excluder(ex, ["/run/media/x"])
+    assert not f("/run/media/x/a") and f("/run/user/1/a") and f("/proc/1") and not f("/etc/passwd")
+    f = make_excluder(["/home/m/.local/share/strazce"], ["/home/m"])
+    assert f("/home/m/.local/share/strazce/karantena/x") and not f("/home/m/doc")

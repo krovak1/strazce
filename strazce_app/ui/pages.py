@@ -320,12 +320,29 @@ class ScanPage(Page):
         self.stack.addWidget(w)
 
     def _custom(self):
+        from PyQt6.QtGui import QCursor
+        m = QMenu(self)
+        m.addAction(icon("folder"), "Vybrat složku nebo disk…", self._custom_dir)
+        m.addAction(icon("file"), "Vybrat soubory…", self._custom_files)
+        mounts = scanner.local_mounts()
+        if mounts:
+            m.addSeparator()
+            for mp in mounts:
+                m.addAction(icon("usb"), f"Disk {os.path.basename(mp)}", lambda mp=mp: self.win.quick_scan("custom", targets=[mp]))
+        m.exec(QCursor.pos())
+
+    def _custom_dir(self):
         d = QFileDialog.getExistingDirectory(self, "Vyberte složku ke kontrole", HOME)
         if d:
             self.win.quick_scan("custom", targets=[d])
 
+    def _custom_files(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "Vyberte soubory ke kontrole", HOME)
+        if files:
+            self.win.quick_scan("file", targets=files)
+
     def _usb(self):
-        m = system.removable_mounts()
+        m = sorted(set(system.removable_mounts()) | set(scanner.local_mounts()))
         if not m:
             self.toast("Není připojené žádné výměnné médium.", "warn")
             return
@@ -538,6 +555,12 @@ class ScanPage(Page):
             self.res_icon.set_state("danger")
             self.res_title.setText("Kontrolu se nepodařilo spustit")
             self.res_sub.setText("\n".join(job.errors[:3]))
+        elif job.files_total == 0:
+            self.res_icon.set_state("warn")
+            self.res_title.setText("Nebylo co kontrolovat")
+            excl = [e for e in getattr(job, "excluded_used", []) if any(t == e or t.startswith(e + "/") for t in job.targets)]
+            self.res_sub.setText(("Vybrané místo je ve vyloučených složkách: " + ", ".join(excl) + " (Nastavení → Vyloučené složky).")
+                                 if excl else "Ve vybraném místě nejsou žádné soubory, nebo k nim nemáte přístup.")
         elif n:
             self.res_icon.set_state("danger")
             self.res_title.setText(f"Nalezeno hrozeb: {n}")
