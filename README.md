@@ -73,4 +73,6 @@ strazce --update              # aktualizace databáze
 
 Uživatelská data: `~/.config/strazce/`, `~/.local/share/strazce/` (karanténa, vlastní signatury, protokol).
 
+Podrobná uživatelská příručka: [docs/Strazce-prirucka.pdf](docs/Strazce-prirucka.pdf)
+
 Licence: GPL-3.0-or-later
