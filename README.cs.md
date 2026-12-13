@@ -84,6 +84,6 @@ Rozhraní je česky a anglicky. Jazyk se volí automaticky podle systému (češ
 
 Uživatelská data: `~/.config/strazce/`, `~/.local/share/strazce/` (karanténa, vlastní signatury, protokol).
 
-Podrobná uživatelská příručka: [docs/Strazce-prirucka.pdf](docs/Strazce-prirucka.pdf)
+Podrobná uživatelská příručka: [česky](docs/Strazce-prirucka.pdf) · [English](docs/Strazce-manual.pdf)
 
 Licence: GPL-3.0-or-later

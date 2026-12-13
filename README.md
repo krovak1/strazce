@@ -77,6 +77,6 @@ strazce --update              # update the database
 
 User data: `~/.config/strazce/`, `~/.local/share/strazce/` (quarantine, custom signatures, log).
 
-User manual (Czech): [docs/Strazce-prirucka.pdf](docs/Strazce-prirucka.pdf)
+User manual: [English](docs/Strazce-manual.pdf) · [Česky](docs/Strazce-prirucka.pdf)
 
 License: GPL-3.0-or-later
