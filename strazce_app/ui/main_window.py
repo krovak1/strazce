@@ -19,6 +19,7 @@ from .pages_sec import FirewallPage, PrivacyPage, SecurityPage, NetworkDialog, A
 from .. import firewall as fwmod, security as secmod
 from .dialogs import HelperDialog, confirm, info
 from .core import Core, run_async
+from ..i18n import tr
 
 
 def shield_icon(color, size=64, mark="check"):
@@ -41,17 +42,17 @@ def shield_icon(color, size=64, mark="check"):
 
 
 PAGES = [
-    ("overview", "Přehled", "home", OverviewPage),
-    ("scan", "Kontrola počítače", "scan", ScanPage),
-    ("protection", "Ochrana", "shield", ProtectionPage),
-    ("firewall", "Firewall a síť", "firewall", FirewallPage),
-    ("privacy", "Soukromí", "eye", PrivacyPage),
-    ("security", "Zabezpečení", "score", SecurityPage),
-    ("update", "Aktualizace", "update", UpdatePage),
-    ("quarantine", "Karanténa", "box", QuarantinePage),
-    ("tools", "Nástroje", "tools", ToolsPage),
-    ("logs", "Protokoly", "log", LogsPage),
-    ("settings", "Nastavení", "settings", SettingsPage),
+    ("overview", tr('Přehled'), "home", OverviewPage),
+    ("scan", tr('Kontrola počítače'), "scan", ScanPage),
+    ("protection", tr('Ochrana'), "shield", ProtectionPage),
+    ("firewall", tr('Firewall a síť'), "firewall", FirewallPage),
+    ("privacy", tr('Soukromí'), "eye", PrivacyPage),
+    ("security", tr('Zabezpečení'), "score", SecurityPage),
+    ("update", tr('Aktualizace'), "update", UpdatePage),
+    ("quarantine", tr('Karanténa'), "box", QuarantinePage),
+    ("tools", tr('Nástroje'), "tools", ToolsPage),
+    ("logs", tr('Protokoly'), "log", LogsPage),
+    ("settings", tr('Nastavení'), "settings", SettingsPage),
 ]
 
 
@@ -107,7 +108,7 @@ class MainWindow(QMainWindow):
         bc = QVBoxLayout()
         bc.setSpacing(0)
         bc.addWidget(label(APP_NAME, "Brand"))
-        bc.addWidget(label("Internet Security pro Linux", "BrandSub"))
+        bc.addWidget(label(tr('Internet Security pro Linux'), "BrandSub"))
         brand.addLayout(bc, 1)
         sl.addLayout(brand)
         sl.addSpacing(18)
@@ -129,7 +130,7 @@ class MainWindow(QMainWindow):
         sl.addStretch()
         self.side_status = label("", "BrandSub", wrap=True)
         sl.addWidget(self.side_status)
-        sl.addWidget(label(f"Verze {VERSION} · jádro ClamAV", "BrandSub"))
+        sl.addWidget(label(tr('Verze {VERSION} · jádro ClamAV').format(VERSION=VERSION), "BrandSub"))
         h.addWidget(side)
         h.addWidget(self.stack, 1)
         self.setCentralWidget(root)
@@ -157,17 +158,17 @@ class MainWindow(QMainWindow):
         self.tray = QSystemTrayIcon(shield_icon(T["ok"]), self)
         self.tray.setToolTip(APP_NAME)
         m = QMenu()
-        m.addAction(icon("home"), "Otevřít Strážce", self.bring_up)
+        m.addAction(icon("home"), tr('Otevřít Strážce'), self.bring_up)
         m.addSeparator()
-        m.addAction(icon("bolt"), "Chytrá kontrola", lambda: self.quick_scan("smart"))
-        m.addAction(icon("update"), "Aktualizovat databázi", self.update_db)
-        pm = m.addMenu(icon("pause"), "Pozastavit ochranu")
+        m.addAction(icon("bolt"), tr('Chytrá kontrola'), lambda: self.quick_scan("smart"))
+        m.addAction(icon("update"), tr('Aktualizovat databázi'), self.update_db)
+        pm = m.addMenu(icon("pause"), tr('Pozastavit ochranu'))
         pm.addAction("Na 10 minut", lambda: self.core.pause_protection(10))
         pm.addAction("Na 1 hodinu", lambda: self.core.pause_protection(60))
-        pm.addAction("Do restartu", lambda: self.core.pause_protection(0))
-        m.addAction(icon("play"), "Obnovit ochranu", self.core.resume_protection)
+        pm.addAction(tr('Do restartu'), lambda: self.core.pause_protection(0))
+        m.addAction(icon("play"), tr('Obnovit ochranu'), self.core.resume_protection)
         m.addSeparator()
-        m.addAction(icon("power"), "Ukončit", self.quit_app)
+        m.addAction(icon("power"), tr('Ukončit'), self.quit_app)
         self.tray_menu = m
         self.tray.setContextMenu(m)
         self.tray.activated.connect(lambda r: self.bring_up() if r in (
@@ -193,12 +194,12 @@ class MainWindow(QMainWindow):
             self.hide()
             if not getattr(self, "_hint_shown", False):
                 self._hint_shown = True
-                self.tray.showMessage(APP_NAME, "Strážce dál chrání počítač na pozadí.", shield_icon(T["ok"]), 3000)
+                self.tray.showMessage(APP_NAME, tr('Strážce dál chrání počítač na pozadí.'), shield_icon(T["ok"]), 3000)
         else:
             self.quit_app()
 
     def quit_app(self):
-        if self.core.scanning() and not confirm(self, "Ukončit Strážce?", "Probíhá kontrola – bude zastavena.", "Ukončit"):
+        if self.core.scanning() and not confirm(self, tr('Ukončit Strážce?'), tr('Probíhá kontrola – bude zastavena.'), tr('Ukončit')):
             return
         self.quitting = True
         if self.core.scan_thread and self.core.scan_thread.job:
@@ -221,8 +222,7 @@ class MainWindow(QMainWindow):
         self.tray.setIcon(shield_icon(col, 64, mark))
         self.tray.setToolTip(f"{APP_NAME} – {title}")
         daily = next((i for i in st["db"]["items"] if i["name"] == "daily"), None)
-        self.side_status.setText(f"Databáze: {('verze ' + str(daily['version'])) if daily else '—'}\n"
-                                 f"Aktualizováno: {time.strftime('%d. %m. %H:%M', time.localtime(st['db']['newest_ts'])) if st['db']['newest_ts'] else 'nikdy'}")
+        self.side_status.setText(tr('Databáze: {v0}\nAktualizováno: {v1}').format(v0=(tr('verze ') + str(daily['version'])) if daily else '—', v1=time.strftime(tr('%d. %m. %H:%M'), time.localtime(st['db']['newest_ts'])) if st['db']['newest_ts'] else tr('nikdy')))
         self.set_badge("quarantine", st["quarantine"])
         self.set_badge("overview", len([p for p in problems if p[0] == "danger"]))
         cur = self.stack.currentWidget()
@@ -238,11 +238,11 @@ class MainWindow(QMainWindow):
         self.core.start_scan(kind, targets, use_root)
 
     def update_db(self):
-        dlg = HelperDialog(self, "Aktualizace virové databáze", ["update"], updater.parse_freshclam_line,
-                           "Databáze je aktuální", "Aktualizace se nezdařila")
+        dlg = HelperDialog(self, tr('Aktualizace virové databáze'), ["update"], updater.parse_freshclam_line,
+                           tr('Databáze je aktuální'), tr('Aktualizace se nezdařila'))
         dlg.exec()
         database.log("update", "success" if dlg.ok else "warning",
-                     "Virová databáze aktualizována" if dlg.ok else "Aktualizace databáze selhala")
+                     tr('Virová databáze aktualizována') if dlg.ok else tr('Aktualizace databáze selhala'))
         self.core.refresh()
 
     def _clear_caches(self):
@@ -259,14 +259,14 @@ class MainWindow(QMainWindow):
         elif key == "update":
             self.update_db()
         elif key == "clamd":
-            dlg = HelperDialog(self, "Nastavení služby clamd", ["setup-clamd"], updater.parse_freshclam_line,
-                               "Služba clamd běží", "Nastavení clamd se nezdařilo")
+            dlg = HelperDialog(self, tr('Nastavení služby clamd'), ["setup-clamd"], updater.parse_freshclam_line,
+                               tr('Služba clamd běží'), tr('Nastavení clamd se nezdařilo'))
             dlg.exec()
             self._clear_caches()
             self.core.start_realtime()
         elif key == "freshclam":
             ok, msg = system.run_helper(["freshclam-enable"])
-            self.show_toast("Automatické aktualizace zapnuty." if ok else "Nepodařilo se: " + msg[-150:],
+            self.show_toast(tr('Automatické aktualizace zapnuty.') if ok else tr('Nepodařilo se: ') + msg[-150:],
                             "ok" if ok else "danger")
         elif key == "realtime":
             c.set("realtime_enabled", True)
@@ -314,18 +314,18 @@ class MainWindow(QMainWindow):
             return
         n = len({p for p, _ in job.threats})
         if n:
-            system.notify("Strážce: nalezeny hrozby", f"Nalezeno {n} hrozeb. Klikněte pro podrobnosti.", "critical", "security-low")
+            system.notify(tr('Strážce: nalezeny hrozby'), tr('Nalezeno {n} hrozeb. Klikněte pro podrobnosti.').format(n=n), "critical", "security-low")
         elif self.core.c.get("notify") and job.status == "done":
-            system.notify("Strážce: kontrola dokončena", f"Bez hrozeb · {job.files_done} souborů.")
+            system.notify(tr('Strážce: kontrola dokončena'), tr('Bez hrozeb · {files_done} souborů.').format(files_done=job.files_done))
 
     def _rt_threat(self, path, sig, quarantined, msg):
         name = os.path.basename(path)
         desc = clamav.describe_signature(sig)
         if quarantined:
-            title, body = "Hrozba zablokována", f"{name}\n{desc}\nSoubor byl přesunut do karantény."
+            title, body = tr('Hrozba zablokována'), tr('{name}\n{desc}\nSoubor byl přesunut do karantény.').format(name=name, desc=desc)
         else:
-            title, body = "Nalezena hrozba", f"{name}\n{desc}\n{msg}"
-        system.notify(f"Strážce: {title}", body, "critical", "security-low")
+            title, body = tr('Nalezena hrozba'), f"{name}\n{desc}\n{msg}"
+        system.notify(tr('Strážce: {title}').format(title=title), body, "critical", "security-low")
         self.show_toast(f"<b>{title}:</b> {name}<br>{desc}", "danger")
         self.pages["quarantine"].reload()
         if self.core.c.get("detection_action") == "ask" and not quarantined:
@@ -333,28 +333,39 @@ class MainWindow(QMainWindow):
         self.core.refresh()
 
     def offer_app_update(self, inf):
-        txt = f"K dispozici je {APP_NAME} {inf['version']} (máte {VERSION})."
+        txt = tr('K dispozici je {APP_NAME} {version} (máte {VERSION}).').format(APP_NAME=APP_NAME, version=inf['version'], VERSION=VERSION)
         if inf.get("notes"):
             txt += "<br><br><small>" + inf["notes"][:600].replace("\n", "<br>") + "</small>"
         if inf.get("asset_url"):
-            if confirm(self, "Nová verze Strážce", txt, "Stáhnout a nainstalovat"):
-                self.show_toast("Stahuji aktualizaci…", "info")
+            if confirm(self, tr('Nová verze Strážce'), txt, tr('Stáhnout a nainstalovat')):
+                self.show_toast(tr('Stahuji aktualizaci…'), "info")
                 run_async(updater.download_and_install, inf,
-                          on_done=lambda r: (info(self, "Aktualizace nainstalována" if r[0] else "Aktualizace selhala",
-                                                  "Restartujte Strážce." if r[0] else r[1][-400:],
+                          on_done=lambda r: (info(self, tr('Aktualizace nainstalována') if r[0] else tr('Aktualizace selhala'),
+                                                  tr('Restartujte Strážce.') if r[0] else r[1][-400:],
                                                   "ok" if r[0] else "danger")))
         else:
-            if confirm(self, "Nová verze Strážce", txt, "Otevřít stránku vydání"):
+            if confirm(self, tr('Nová verze Strážce'), txt, tr('Otevřít stránku vydání')):
                 system.open_path(inf["url"])
 
     def set_theme(self, name):
         self.core.c.set("theme", name)
-        if confirm(self, "Změna vzhledu", "Vzhled se použije po restartu Strážce. Restartovat nyní?", "Restartovat"):
-            self.quitting = True
-            self.core.guard.stop()
-            args = [a for a in sys.argv[1:] if a != "--tray"]
-            QProcess.startDetached(sys.executable, [os.path.abspath(sys.argv[0])] + args)
-            QApplication.quit()
+        if confirm(self, tr('Změna vzhledu'), tr('Vzhled se použije po restartu Strážce. Restartovat nyní?'), tr('Restartovat')):
+            self.restart_app()
+
+    def set_language(self, code):
+        self.core.c.set("language", code)
+        if confirm(self, "Jazyk / Language",
+                   "Jazyk se změní po restartu Strážce. Restartovat nyní?<br><br>"
+                   "The language will change after Strážce restarts. Restart now?",
+                   "Restartovat / Restart"):
+            self.restart_app()
+
+    def restart_app(self):
+        self.quitting = True
+        self.core.guard.stop()
+        args = [a for a in sys.argv[1:] if a != "--tray"]
+        QProcess.startDetached(sys.executable, [os.path.abspath(sys.argv[0])] + args)
+        QApplication.quit()
 
     # ------------------------------------------------------------ USB
     def _usb_poll(self):
@@ -365,14 +376,14 @@ class MainWindow(QMainWindow):
         if not new or mode == "off":
             return
         for mp in sorted(new):
-            database.log("usb", "info", f"Připojeno médium: {os.path.basename(mp)}", mp)
+            database.log("usb", "info", tr('Připojeno médium: {v0}').format(v0=os.path.basename(mp)), mp)
             if mode == "scan" and not self.core.scanning():
-                system.notify("Strážce", f"Kontroluji nové médium {os.path.basename(mp)}…")
+                system.notify("Strážce", tr('Kontroluji nové médium {v0}…').format(v0=os.path.basename(mp)))
                 self.quick_scan("usb", targets=[mp])
             elif mode == "ask":
                 self.bring_up()
-                if confirm(self, "Připojeno nové médium", f"Zkontrolovat <b>{os.path.basename(mp)}</b> na viry?",
-                           "Zkontrolovat"):
+                if confirm(self, tr('Připojeno nové médium'), tr('Zkontrolovat <b>{v0}</b> na viry?').format(v0=os.path.basename(mp)),
+                           tr('Zkontrolovat')):
                     self.quick_scan("usb", targets=[mp])
 
     # ------------------------------------------------------------ zabezpečení
@@ -386,22 +397,21 @@ class MainWindow(QMainWindow):
             self.go("firewall")
             self.pages["firewall"].tabs.setCurrentIndex(2)
         elif key == "sec_updates":
-            dlg = HelperDialog(self, "Bezpečnostní aktualizace", ["sec-updates"], success_text="Aktualizace nainstalovány",
-                               fail_text="Aktualizace se nezdařily")
+            dlg = HelperDialog(self, tr('Bezpečnostní aktualizace'), ["sec-updates"], success_text=tr('Aktualizace nainstalovány'),
+                               fail_text=tr('Aktualizace se nezdařily'))
             dlg.exec()
-            database.log("update", "success" if dlg.ok else "warning", "Bezpečnostní aktualizace systému")
+            database.log("update", "success" if dlg.ok else "warning", tr('Bezpečnostní aktualizace systému'))
         elif key == "auto_updates":
-            dlg = HelperDialog(self, "Automatické aktualizace systému", ["auto-updates"],
-                               success_text="Automatické aktualizace zapnuty")
+            dlg = HelperDialog(self, tr('Automatické aktualizace systému'), ["auto-updates"],
+                               success_text=tr('Automatické aktualizace zapnuty'))
             dlg.exec()
         elif key == "ssh_disable":
-            if batch or confirm(self, "Vypnout SSH server?", "Pokud se k tomuto počítači nepřipojujete na dálku "
-                                "přes SSH, nic se nezmění. Jde kdykoli znovu zapnout.", "Vypnout"):
+            if batch or confirm(self, tr('Vypnout SSH server?'), tr('Pokud se k tomuto počítači nepřipojujete na dálku přes SSH, nic se nezmění. Jde kdykoli znovu zapnout.'), tr('Vypnout')):
                 ok, msg = system.run_helper(["ssh-disable"])
-                self.show_toast("SSH server vypnut." if ok else msg[-150:], "ok" if ok else "danger")
+                self.show_toast(tr('SSH server vypnut.') if ok else msg[-150:], "ok" if ok else "danger")
         elif key == "screen_lock":
             ok = secmod.enable_screen_lock()
-            self.show_toast("Automatické zamykání zapnuto." if ok else "Nepodařilo se – nastavte ho v Nastavení systému.",
+            self.show_toast(tr('Automatické zamykání zapnuto.') if ok else tr('Nepodařilo se – nastavte ho v Nastavení systému.'),
                             "ok" if ok else "warn")
         elif key == "privacy_on":
             c.set("privacy_guard", True)
@@ -431,9 +441,9 @@ class MainWindow(QMainWindow):
                 self._net_dialog_open = False
                 if dlg.choice:
                     ok, msg = system.run_helper(["fw-zone", cn["uuid"], fwmod.PROFILES[dlg.choice]["zone"], cn["device"]])
-                    self.show_toast(f"Síť „{cn['name']}“: {fwmod.PROFILES[dlg.choice]['label']}." if ok else msg[-150:],
+                    self.show_toast(tr('Síť „{name}“: {label}.').format(name=cn['name'], label=fwmod.PROFILES[dlg.choice]['label']) if ok else msg[-150:],
                                     "ok" if ok else "danger")
-                    database.log("system", "info", f"Nová síť {cn['name']}: {fwmod.PROFILES[dlg.choice]['label']}")
+                    database.log("system", "info", tr('Nová síť {name}: {label}').format(name=cn['name'], label=fwmod.PROFILES[dlg.choice]['label']))
                     self.core.refresh_security()
                 break
 
@@ -474,7 +484,7 @@ class MainWindow(QMainWindow):
                 system.set_autostart(True)
             if c.get("schedule") != "off":
                 system.set_schedule(c.get("schedule"), c.get("schedule_time"), c.get("schedule_day"), c.get("schedule_type"))
-            database.log("system", "info", f"{APP_NAME} {VERSION} – první spuštění")
+            database.log("system", "info", tr('{APP_NAME} {VERSION} – první spuštění').format(APP_NAME=APP_NAME, VERSION=VERSION))
         if c.get("check_app_updates"):
             run_async(updater.check_app_update, on_done=lambda i: i and self.offer_app_update(i))
 
@@ -486,26 +496,26 @@ class MainWindow(QMainWindow):
         elif args.quarantine:
             self.bring_up()
             files = [p for p in args.quarantine if os.path.isfile(p)]
-            if files and confirm(self, "Přesunout do karantény?", "<br>".join(os.path.basename(f) for f in files[:10]),
-                                 "Přesunout"):
+            if files and confirm(self, tr('Přesunout do karantény?'), "<br>".join(os.path.basename(f) for f in files[:10]),
+                                 tr('Přesunout')):
                 for f in files:
-                    ok, msg = quarantine.quarantine(f, "Strazce.Uzivatel.Rucne", "ručně")
-                    self.show_toast(("V karanténě: " if ok else "Chyba: ") + os.path.basename(f), "ok" if ok else "danger")
+                    ok, msg = quarantine.quarantine(f, "Strazce.Uzivatel.Rucne", tr('ručně'))
+                    self.show_toast((tr('V karanténě: ') if ok else "Chyba: ") + os.path.basename(f), "ok" if ok else "danger")
                 self.pages["quarantine"].reload()
         elif args.allow:
             self.bring_up()
             files = [p for p in args.allow if os.path.isfile(p)]
-            if files and confirm(self, "Povolit soubory?", "Strážce tyto soubory přestane hlásit jako hrozbu:<br>"
-                                 + "<br>".join(os.path.basename(f) for f in files[:10]), "Povolit"):
+            if files and confirm(self, tr('Povolit soubory?'), tr('Strážce tyto soubory přestane hlásit jako hrozbu:<br>')
+                                 + "<br>".join(os.path.basename(f) for f in files[:10]), tr('Povolit')):
                 for f in files:
                     signatures.allow_file(f)
-                self.show_toast(f"Povoleno souborů: {len(files)}", "ok")
+                self.show_toast(tr('Povoleno souborů: {n}').format(n=len(files)), "ok")
                 self.core.schedule_apply()
         elif args.block:
             self.bring_up()
             files = [p for p in args.block if os.path.isfile(p)]
-            if files and confirm(self, "Označit jako škodlivé?", "<br>".join(os.path.basename(f) for f in files[:10])
-                                 + "<br><br>Strážce je bude hledat a izolovat všude.", "Označit", True):
+            if files and confirm(self, tr('Označit jako škodlivé?'), "<br>".join(os.path.basename(f) for f in files[:10])
+                                 + tr('<br><br>Strážce je bude hledat a izolovat všude.'), tr('Označit'), True):
                 for f in files:
                     signatures.block_file(f)
                 self.core.schedule_apply()

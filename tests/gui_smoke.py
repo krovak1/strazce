@@ -5,7 +5,7 @@ os.environ.update(HOME=home, XDG_CONFIG_HOME=home + "/.config", XDG_DATA_HOME=ho
                   QT_QPA_PLATFORM="offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 errors = []
-sys.excepthook = lambda t, v, tb: errors.append("".join(traceback.format_exception(t, v, tb)))
+sys.excepthook = lambda t, v, tb: (errors.append("".join(traceback.format_exception(t, v, tb))), print(errors[-1], file=sys.stderr))
 
 from PyQt6.QtWidgets import QApplication, QFileDialog, QInputDialog
 from PyQt6.QtCore import QTimer, QEventLoop
@@ -101,10 +101,10 @@ check("obnovení ochrany", core.paused_until is None and core.guard.running)
 
 # nástroje
 tp = win.pages["tools"]; win.go("tools")
-tp._test_scan(); until(lambda: "Funguje" in tp.test_out.text() or "❌" in tp.test_out.text(), 30000)
-check("test EICAR – kontrola", "Funguje" in tp.test_out.text())
-tp._test_rt(); until(lambda: "zasáhla" in tp.test_out.text() or "nezasáhla" in tp.test_out.text(), 25000)
-check("test EICAR – real-time", "zasáhla" in tp.test_out.text() and "nezasáhla" not in tp.test_out.text())
+tp._test_scan(); until(lambda: "✅" in tp.test_out.text() or "❌" in tp.test_out.text(), 30000)
+check("test EICAR – kontrola", "✅" in tp.test_out.text())
+tp._test_rt(); until(lambda: "✅" in tp.test_out.text() or "❌" in tp.test_out.text(), 25000)
+check("test EICAR – real-time", "✅" in tp.test_out.text() and "❌" not in tp.test_out.text())
 QInputDialog.getText = staticmethod(lambda *a, **k: ("PUA.Test.X", True))
 tp._ign_add(); check("přidání ignorované detekce", "PUA.Test.X" in signatures.ignored())
 f = os.path.join(home, "zly.bin"); open(f, "wb").write(b"neco zleho 12345")

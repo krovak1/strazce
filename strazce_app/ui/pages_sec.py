@@ -15,8 +15,9 @@ from .widgets import Card, Toggle, SettingRow, RingProgress, label, hline
 from .dialogs import HelperDialog, confirm, info
 from .core import run_async, plural
 from .pages import Page, btn, table, item
+from ..i18n import tr
 
-LEVEL = {"high": ("Vysoká", "danger"), "medium": ("Střední", "warn"), "info": ("Informace", "info")}
+LEVEL = {"high": (tr('Vysoká'), "danger"), "medium": (tr('Střední'), "warn"), "info": (tr('Informace'), "info")}
 
 
 def _badge(text, color_key):
@@ -63,16 +64,16 @@ class ProfileCard(QFrame):
 # =================================================================== FIREWALL A SÍŤ
 
 class FirewallPage(Page):
-    title = "Firewall a síť"
-    subtitle = "Chrání počítač před nevyžádanými spojeními ze sítě a internetu. Stačí říct, v jaké síti právě jste."
+    title = tr('Firewall a síť')
+    subtitle = tr('Chrání počítač před nevyžádanými spojeními ze sítě a internetu. Stačí říct, v jaké síti právě jste.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
         self.snap = None
         self.tabs = QTabWidget()
         self.tabs.addTab(self._tab_fw(), icon("firewall", T["muted"], 16), "Firewall")
-        self.tabs.addTab(self._tab_apps(), icon("tools", T["muted"], 16), "Aplikace a služby")
-        self.tabs.addTab(self._tab_dns(), icon("globe", T["muted"], 16), "Bezpečné DNS")
+        self.tabs.addTab(self._tab_apps(), icon("tools", T["muted"], 16), tr('Aplikace a služby'))
+        self.tabs.addTab(self._tab_dns(), icon("globe", T["muted"], 16), tr('Bezpečné DNS'))
         self.lay.addWidget(self.tabs, 1)
 
     # ---------------------------------------------------------------- záložka Firewall
@@ -89,12 +90,12 @@ class FirewallPage(Page):
         hl.addWidget(self.fw_ic)
         hl.addSpacing(8)
         col = QVBoxLayout()
-        self.fw_title = label("Zjišťuji stav firewallu…", "H2")
+        self.fw_title = label(tr('Zjišťuji stav firewallu…'), "H2")
         self.fw_sub = label("", "Muted", wrap=True)
         col.addWidget(self.fw_title)
         col.addWidget(self.fw_sub)
         hl.addLayout(col, 1)
-        self.fw_btn = btn("Zapnout a nastavit firewall", "firewall", "Primary", self.setup_firewall)
+        self.fw_btn = btn(tr('Zapnout a nastavit firewall'), "firewall", "Primary", self.setup_firewall)
         hl.addWidget(self.fw_btn)
         self.fw_toggle = Toggle()
         self.fw_toggle.toggled.connect(self._toggle_fw)
@@ -103,7 +104,7 @@ class FirewallPage(Page):
         l.addWidget(hero)
 
         self.net_card = Card()
-        self.net_title = label("Aktuální síť", "H2")
+        self.net_title = label(tr('Aktuální síť'), "H2")
         self.net_card.lay.addWidget(self.net_title)
         self.net_sub = label("", "Muted", wrap=True)
         self.net_card.lay.addWidget(self.net_sub)
@@ -126,14 +127,13 @@ class FirewallPage(Page):
         sc = Card()
         self.shelter = Toggle()
         self.shelter.toggled.connect(self._shelter)
-        sc.lay.addWidget(SettingRow("Režim úkrytu",
-                                    "Okamžitě zablokuje všechna spojení ze sítě do počítače – třeba na letišti nebo "
-                                    "při podezření na útok. Internet dál funguje. Vypne se i restartem.",
+        sc.lay.addWidget(SettingRow(tr('Režim úkrytu'),
+                                    tr('Okamžitě zablokuje všechna spojení ze sítě do počítače – třeba na letišti nebo při podezření na útok. Internet dál funguje. Vypne se i restartem.'),
                                     self.shelter, "lock"))
         sc.lay.addWidget(hline())
         br = QHBoxLayout()
-        br.addWidget(btn("Obnovit doporučené nastavení", "restore", None, self._recommended))
-        br.addWidget(btn("Vrátit původní nastavení systému", "trash", "Ghost", self._reset))
+        br.addWidget(btn(tr('Obnovit doporučené nastavení'), "restore", None, self._recommended))
+        br.addWidget(btn(tr('Vrátit původní nastavení systému'), "trash", "Ghost", self._reset))
         br.addStretch()
         sc.lay.addLayout(br)
         l.addWidget(sc)
@@ -154,20 +154,17 @@ class FirewallPage(Page):
         for k, pc in self.prof_cards.items():
             pc.set_selected(k == prof and bool(cn and cn["zone"]))
         if not cn:
-            self.net_sub.setText("Počítač není připojený k žádné síti.")
+            self.net_sub.setText(tr('Počítač není připojený k žádné síti.'))
             self.net_warn.hide()
             return
-        kind = "Wi-Fi" if ("wireless" in cn["type"] or cn["type"] == "wifi") else "Kabel" if "ethernet" in cn["type"] else cn["type"]
+        kind = "Wi-Fi" if ("wireless" in cn["type"] or cn["type"] == "wifi") else tr('Kabel') if "ethernet" in cn["type"] else cn["type"]
         if not cn["zone"]:
-            self.net_sub.setText(f"<b>{cn['name']}</b> ({kind}) – zatím jste neurčili, o jakou síť jde. "
-                                 "Dokud to neuděláte, chrání ji Strážce jako veřejnou. Vyberte jednu z možností:")
+            self.net_sub.setText(tr('<b>{name}</b> ({kind}) – zatím jste neurčili, o jakou síť jde. Dokud to neuděláte, chrání ji Strážce jako veřejnou. Vyberte jednu z možností:').format(name=cn['name'], kind=kind))
         else:
-            self.net_sub.setText(f"<b>{cn['name']}</b> ({kind}) – profil {firewall.PROFILES.get(prof, {}).get('label', cn['zone'])}. "
-                                 "Kliknutím profil změníte.")
+            self.net_sub.setText(tr('<b>{name}</b> ({kind}) – profil {v0}. Kliknutím profil změníte.').format(name=cn['name'], kind=kind, v0=firewall.PROFILES.get(prof, {}).get('label', cn['zone'])))
         self.net_warn.setVisible(cn.get("wifi_security") == "")
         if cn.get("wifi_security") == "":
-            self.net_warn.setText("⚠ Tato Wi-Fi není zabezpečená heslem – ostatní mohou vidět váš provoz. "
-                                  "Doporučujeme profil Veřejná síť a zapnuté bezpečné DNS.")
+            self.net_warn.setText(tr('⚠ Tato Wi-Fi není zabezpečená heslem – ostatní mohou vidět váš provoz. Doporučujeme profil Veřejná síť a zapnuté bezpečné DNS.'))
             self.net_warn.setStyleSheet(f"color:{T['warn']}; font-weight:600;")
         else:
             self.net_warn.setText("")
@@ -180,7 +177,7 @@ class FirewallPage(Page):
             self.setup_firewall(profile=key)
             return
         ok, msg = system.run_helper(["fw-zone", cn["uuid"], firewall.PROFILES[key]["zone"], cn["device"]])
-        self.toast(f"Síť „{cn['name']}“: {firewall.PROFILES[key]['label']}." if ok else "Nepodařilo se: " + msg[-150:],
+        self.toast(tr('Síť „{name}“: {label}.').format(name=cn['name'], label=firewall.PROFILES[key]['label']) if ok else tr('Nepodařilo se: ') + msg[-150:],
                    "ok" if ok else "danger")
         if ok:
             asked = set(self.core.c.get("net_asked") or [])
@@ -193,11 +190,10 @@ class FirewallPage(Page):
         used = firewall.detect_used()
         used = [u for u in used if u != "ssh"]
         names = [firewall.CATALOG_BY_KEY[u]["name"] for u in used]
-        txt = ("Strážce zapne firewall a nastaví ho tak, aby:<br>• neznámé sítě byly chráněné jako <b>veřejné</b>,<br>"
-               "• sdílení a propojení fungovalo jen v <b>domácí síti</b>.")
+        txt = (tr('Strážce zapne firewall a nastaví ho tak, aby:<br>• neznámé sítě byly chráněné jako <b>veřejné</b>,<br>• sdílení a propojení fungovalo jen v <b>domácí síti</b>.'))
         if names:
-            txt += "<br><br>Zjistil jsem, že používáte:<br>• " + "<br>• ".join(names) + "<br>Tyto služby povolím v domácí síti."
-        if not confirm(self, "Nastavit firewall", txt, "Nastavit"):
+            txt += tr('<br><br>Zjistil jsem, že používáte:<br>• ') + "<br>• ".join(names) + tr('<br>Tyto služby povolím v domácí síti.')
+        if not confirm(self, tr('Nastavit firewall'), txt, tr('Nastavit')):
             return
         args = ["fw-setup"]
         cn = self._active_conn() or (self.snap["connections"][0] if self.snap and self.snap["connections"] else None)
@@ -207,8 +203,8 @@ class FirewallPage(Page):
         for u in used:
             svcs, ports = firewall.catalog_args(u)
             args += [f"svc:{s}" for s in svcs] + [f"port:{p}" for p in ports]
-        dlg = HelperDialog(self, "Nastavení firewallu", args, success_text="Firewall je zapnutý",
-                           fail_text="Firewall se nepodařilo nastavit")
+        dlg = HelperDialog(self, tr('Nastavení firewallu'), args, success_text=tr('Firewall je zapnutý'),
+                           fail_text=tr('Firewall se nepodařilo nastavit'))
         dlg.exec()
         if dlg.ok:
             self.core.c.set("fw_setup_done", True)
@@ -216,7 +212,7 @@ class FirewallPage(Page):
                 asked = set(self.core.c.get("net_asked") or [])
                 asked.add(cn["uuid"])
                 self.core.c.set("net_asked", sorted(asked))
-            database.log("system", "success", "Firewall zapnut a nastaven", ", ".join(names))
+            database.log("system", "success", tr('Firewall zapnut a nastaven'), ", ".join(names))
         firewall.known_services.cache_clear()
         self.reload()
         self.core.refresh_security()
@@ -226,15 +222,14 @@ class FirewallPage(Page):
             self.fw_toggle.setCheckedSilently(False)
             self.setup_firewall()
             return
-        if not on and not confirm(self, "Vypnout firewall?", "Počítač nebude chráněný před nevyžádanými spojeními "
-                                  "ze sítě. Doporučujeme ho nechat zapnutý.", "Vypnout", True):
+        if not on and not confirm(self, tr('Vypnout firewall?'), tr('Počítač nebude chráněný před nevyžádanými spojeními ze sítě. Doporučujeme ho nechat zapnutý.'), tr('Vypnout'), True):
             self.fw_toggle.setCheckedSilently(True)
             return
         ok, msg = system.run_helper(["fw-enable" if on else "fw-disable"])
         if not ok:
             self.fw_toggle.setCheckedSilently(not on)
-            self.toast("Nepodařilo se: " + msg[-150:], "danger")
-        database.log("system", "info" if on else "warning", "Firewall " + ("zapnut" if on else "vypnut"))
+            self.toast(tr('Nepodařilo se: ') + msg[-150:], "danger")
+        database.log("system", "info" if on else "warning", tr('Firewall zapnut') if on else tr('Firewall vypnut'))
         self.reload()
         self.core.refresh_security()
 
@@ -243,26 +238,25 @@ class FirewallPage(Page):
         ok, msg = system.run_helper(["fw-shelter", "on" if on else "off"] + devs)
         if not ok:
             self.shelter.setCheckedSilently(not on)
-            self.toast("Nepodařilo se: " + msg[-150:], "danger")
+            self.toast(tr('Nepodařilo se: ') + msg[-150:], "danger")
         else:
-            self.toast("Režim úkrytu zapnut – počítač je v síti neviditelný." if on else "Režim úkrytu vypnut.",
+            self.toast(tr('Režim úkrytu zapnut – počítač je v síti neviditelný.') if on else tr('Režim úkrytu vypnut.'),
                        "warn" if on else "ok")
-            database.log("system", "warning" if on else "info", "Režim úkrytu " + ("zapnut" if on else "vypnut"))
+            database.log("system", "warning" if on else "info", tr('Režim úkrytu zapnut') if on else tr('Režim úkrytu vypnut'))
         self.reload()
 
     def _recommended(self):
-        if confirm(self, "Obnovit doporučené nastavení?", "Povolené služby ve všech profilech se vrátí na doporučené "
-                   "hodnoty. Služby, které jste povolili ručně, bude potřeba povolit znovu.", "Obnovit"):
+        if confirm(self, tr('Obnovit doporučené nastavení?'), tr('Povolené služby ve všech profilech se vrátí na doporučené hodnoty. Služby, které jste povolili ručně, bude potřeba povolit znovu.'), tr('Obnovit')):
             ok, msg = system.run_helper(["fw-recommended", "home", "work", "public"])
-            self.toast("Doporučené nastavení obnoveno." if ok else msg[-150:], "ok" if ok else "danger")
+            self.toast(tr('Doporučené nastavení obnoveno.') if ok else msg[-150:], "ok" if ok else "danger")
             self.reload()
 
     def _reset(self):
-        if confirm(self, "Vrátit původní nastavení?", "Firewall se vrátí do stavu před úpravami Strážcem.", "Vrátit", True):
+        if confirm(self, tr('Vrátit původní nastavení?'), tr('Firewall se vrátí do stavu před úpravami Strážcem.'), tr('Vrátit'), True):
             ok, msg = system.run_helper(["fw-reset"])
             if ok:
                 self.core.c.set("fw_setup_done", False)
-            self.toast("Původní nastavení obnoveno." if ok else msg[-150:], "ok" if ok else "danger")
+            self.toast(tr('Původní nastavení obnoveno.') if ok else msg[-150:], "ok" if ok else "danger")
             self.reload()
 
     # ---------------------------------------------------------------- záložka Aplikace a služby
@@ -272,7 +266,7 @@ class FirewallPage(Page):
         l.setContentsMargins(0, 16, 0, 0)
         l.setSpacing(14)
         top = QHBoxLayout()
-        top.addWidget(label("Upravit profil:", "H3"))
+        top.addWidget(label(tr('Upravit profil:'), "H3"))
         self.app_prof = QComboBox()
         for k, p in firewall.PROFILES.items():
             self.app_prof.addItem(icon(p["icon"], T["muted"], 16), p["label"], k)
@@ -281,29 +275,27 @@ class FirewallPage(Page):
         top.addStretch()
         l.addLayout(top)
         self.apps_card = Card()
-        self.apps_card.lay.addWidget(label("Co smí přicházet ze sítě", "H2"))
-        self.apps_card.lay.addWidget(label("Zapněte jen to, co opravdu používáte. Odchozí spojení (prohlížení webu, "
-                                           "e-mail, hry) fungují vždy.", "Muted", wrap=True))
+        self.apps_card.lay.addWidget(label(tr('Co smí přicházet ze sítě'), "H2"))
+        self.apps_card.lay.addWidget(label(tr('Zapněte jen to, co opravdu používáte. Odchozí spojení (prohlížení webu, e-mail, hry) fungují vždy.'), "Muted", wrap=True))
         self.apps_box = QVBoxLayout()
         self.apps_card.lay.addLayout(self.apps_box)
         l.addWidget(self.apps_card)
 
         lc = Card()
-        lc.lay.addWidget(label("Programy, které čekají na spojení ze sítě", "H2"))
-        lc.lay.addWidget(label("Seznam programů v tomto počítači, ke kterým se může někdo připojit. Zelené jsou "
-                               "dosažitelné, ostatní firewall blokuje.", "Muted", wrap=True))
-        self.listen_t = table(["Program", "Port", "V tomto profilu"], 0)
+        lc.lay.addWidget(label(tr('Programy, které čekají na spojení ze sítě'), "H2"))
+        lc.lay.addWidget(label(tr('Seznam programů v tomto počítači, ke kterým se může někdo připojit. Zelené jsou dosažitelné, ostatní firewall blokuje.'), "Muted", wrap=True))
+        self.listen_t = table(["Program", "Port", tr('V tomto profilu')], 0)
         self.listen_t.setMinimumHeight(200)
         lc.lay.addWidget(self.listen_t)
         r = QHBoxLayout()
-        r.addWidget(btn("Povolit vybraný", "check", None, lambda: self._listen_act("add")))
-        r.addWidget(btn("Zablokovat vybraný", "x", None, lambda: self._listen_act("remove")))
+        r.addWidget(btn(tr('Povolit vybraný'), "check", None, lambda: self._listen_act("add")))
+        r.addWidget(btn(tr('Zablokovat vybraný'), "x", None, lambda: self._listen_act("remove")))
         r.addStretch()
         self.port_edit = QLineEdit()
-        self.port_edit.setPlaceholderText("vlastní port, např. 8080/tcp")
+        self.port_edit.setPlaceholderText(tr('vlastní port, např. 8080/tcp'))
         self.port_edit.setMaximumWidth(220)
         r.addWidget(self.port_edit)
-        r.addWidget(btn("Povolit port", "plus", None, self._add_port))
+        r.addWidget(btn(tr('Povolit port'), "plus", None, self._add_port))
         lc.lay.addLayout(r)
         self.custom_ports = label("", "Muted", wrap=True)
         lc.lay.addWidget(self.custom_ports)
@@ -322,7 +314,7 @@ class FirewallPage(Page):
         if not self.snap:
             return
         if not self.snap["running"]:
-            self.apps_box.addWidget(label("Firewall je vypnutý – nejdřív ho zapněte na záložce Firewall.", "Muted"))
+            self.apps_box.addWidget(label(tr('Firewall je vypnutý – nejdřív ho zapněte na záložce Firewall.'), "Muted"))
             return
         zi = self.snap["zones"].get(self._zone(), {"services": [], "ports": []})
         st = firewall.catalog_state(zi)
@@ -333,7 +325,7 @@ class FirewallPage(Page):
             row = SettingRow(c["name"], c["desc"], t, c["icon"])
             if c["key"] in used:
                 row.title.setText(c["name"] + "   ")
-                b = _badge("používáte", "accent")
+                b = _badge(tr('používáte'), "accent")
                 row.layout().insertWidget(2, b, 0, Qt.AlignmentFlag.AlignVCenter)
             self.apps_box.addWidget(row)
         self._fill_listen(zi)
@@ -341,18 +333,17 @@ class FirewallPage(Page):
     def _toggle_app(self, key, on, t):
         svcs, ports = firewall.catalog_args(key)
         if key == "ssh" and on and self.app_prof.currentData() == "public":
-            if not confirm(self, "Povolit SSH ve veřejné síti?", "Kdokoli ve stejné síti se pak může pokusit "
-                           "přihlásit do vašeho počítače. Nedoporučujeme.", "Přesto povolit", True):
+            if not confirm(self, tr('Povolit SSH ve veřejné síti?'), tr('Kdokoli ve stejné síti se pak může pokusit přihlásit do vašeho počítače. Nedoporučujeme.'), tr('Přesto povolit'), True):
                 t.setCheckedSilently(False)
                 return
         args = ["fw-allow", self._zone(), "add" if on else "remove"] + [f"svc:{s}" for s in svcs] + [f"port:{p}" for p in ports]
         ok, msg = system.run_helper(args)
         if not ok:
             t.setCheckedSilently(not on)
-            self.toast("Nepodařilo se: " + msg[-150:], "danger")
+            self.toast(tr('Nepodařilo se: ') + msg[-150:], "danger")
         else:
             database.log("system", "info", f"Firewall ({firewall.PROFILES[self.app_prof.currentData()]['label']}): "
-                         f"{firewall.CATALOG_BY_KEY[key]['name']} {'povoleno' if on else 'zakázáno'}")
+                         + (tr('{name}: povoleno') if on else tr('{name}: zakázáno')).format(name=firewall.CATALOG_BY_KEY[key]['name']))
         self.reload(quiet=True)
 
     def _fill_listen(self, zi):
@@ -360,23 +351,23 @@ class FirewallPage(Page):
         for o in self._listen:
             r = self.listen_t.rowCount()
             self.listen_t.insertRow(r)
-            name = privacy.friendly(o["process"]) if o["process"] else "(neznámý – spuštěný jiným uživatelem)"
+            name = privacy.friendly(o["process"]) if o["process"] else tr('(neznámý – spuštěný jiným uživatelem)')
             self.listen_t.setItem(r, 0, item(name, o))
             self.listen_t.setItem(r, 1, item(f"{o['port']}/{o['proto']}"))
             allowed = firewall.port_allowed(o["port"], o["proto"], zi) or zi.get("target") == "ACCEPT"
-            self.listen_t.setItem(r, 2, item("dosažitelný ze sítě" if allowed else "blokováno firewallem",
+            self.listen_t.setItem(r, 2, item(tr('dosažitelný ze sítě') if allowed else tr('blokováno firewallem'),
                                              color="ok" if allowed else "muted"))
         cp = [p for p in zi.get("ports", []) if not any(p in c["ports"] for c in firewall.CATALOG)]
-        self.custom_ports.setText(("Ručně povolené porty: " + ", ".join(cp)) if cp else "")
+        self.custom_ports.setText((tr('Ručně povolené porty: ') + ", ".join(cp)) if cp else "")
 
     def _listen_act(self, op):
         r = self.listen_t.currentRow()
         if r < 0:
-            self.toast("Vyberte program v tabulce.", "warn")
+            self.toast(tr('Vyberte program v tabulce.'), "warn")
             return
         o = self.listen_t.item(r, 0).data(Qt.ItemDataRole.UserRole)
         ok, msg = system.run_helper(["fw-allow", self._zone(), op, f"port:{o['port']}/{o['proto']}"])
-        self.toast(("Povoleno." if op == "add" else "Zablokováno.") if ok else msg[-150:], "ok" if ok else "danger")
+        self.toast((tr('Povoleno.') if op == "add" else tr('Zablokováno.')) if ok else msg[-150:], "ok" if ok else "danger")
         self.reload(quiet=True)
 
     def _add_port(self):
@@ -384,7 +375,7 @@ class FirewallPage(Page):
         if "/" not in p:
             p += "/tcp"
         if not firewall.PORT_RE.match(p):
-            self.toast("Zadejte port ve tvaru 8080/tcp nebo 6000-6010/udp.", "warn")
+            self.toast(tr('Zadejte port ve tvaru 8080/tcp nebo 6000-6010/udp.'), "warn")
             return
         ok, msg = system.run_helper(["fw-allow", self._zone(), "add", f"port:{p}"])
         self.toast(f"Port {p} povolen." if ok else msg[-150:], "ok" if ok else "danger")
@@ -409,20 +400,17 @@ class FirewallPage(Page):
         col.addWidget(self.dns_title)
         col.addWidget(self.dns_sub)
         hl.addLayout(col, 1)
-        hl.addWidget(btn("Otestovat", "flask", None, self._dns_test))
+        hl.addWidget(btn(tr('Otestovat'), "flask", None, self._dns_test))
         cur.lay.addLayout(hl)
         self.dns_test_lbl = label("", None, wrap=True)
         cur.lay.addWidget(self.dns_test_lbl)
         l.addWidget(cur)
         info_c = Card()
-        info_c.lay.addWidget(label("Co je DNS?", "H3"))
-        info_c.lay.addWidget(label("DNS je „telefonní seznam internetu“ – překládá názvy stránek na adresy. "
-                                   "Bezpečný DNS server dokáže ve všech aplikacích najednou zablokovat podvodné a "
-                                   "škodlivé stránky, reklamy i sledování. Strážce komunikaci s ním navíc šifruje, "
-                                   "pokud to síť dovolí.", "Muted", wrap=True))
+        info_c.lay.addWidget(label(tr('Co je DNS?'), "H3"))
+        info_c.lay.addWidget(label(tr('DNS je „telefonní seznam internetu“ – překládá názvy stránek na adresy. Bezpečný DNS server dokáže ve všech aplikacích najednou zablokovat podvodné a škodlivé stránky, reklamy i sledování. Strážce komunikaci s ním navíc šifruje, pokud to síť dovolí.'), "Muted", wrap=True))
         l.addWidget(info_c)
         lc = Card()
-        lc.lay.addWidget(label("Vyberte DNS server", "H2"))
+        lc.lay.addWidget(label(tr('Vyberte DNS server'), "H2"))
         self.dns_group = QButtonGroup(self)
         self.dns_radios = {}
         last_group = None
@@ -450,7 +438,7 @@ class FirewallPage(Page):
             n += 1
         r = QHBoxLayout()
         r.addStretch()
-        r.addWidget(btn("Použít vybraný DNS", "check", "Primary", self._dns_apply))
+        r.addWidget(btn(tr('Použít vybraný DNS'), "check", "Primary", self._dns_apply))
         lc.lay.addLayout(r)
         l.addWidget(lc)
         l.addStretch()
@@ -462,34 +450,34 @@ class FirewallPage(Page):
         for k, (rb, f) in self.dns_radios.items():
             rb.setChecked(k == key)
             f.setStyleSheet(f"#Card2{{border:2px solid {T['accent']};}}" if k == key else "")
-        self.dns_title.setText(f"Používáte: {p['name']}")
+        self.dns_title.setText(tr('Používáte: {name}').format(name=p['name']))
         sub = p["desc"]
         if servers:
             sub += f"<br>Servery: {', '.join(servers[:4])}"
         if enc is not None:
-            sub += "<br>" + ("🔒 Šifrované spojení (DNS-over-TLS)" if enc else "Spojení s DNS serverem není šifrované")
+            sub += "<br>" + (tr('🔒 Šifrované spojení (DNS-over-TLS)') if enc else tr('Spojení s DNS serverem není šifrované'))
         self.dns_sub.setText(sub)
 
     def _dns_apply(self):
         key = next((k for k, (rb, f) in self.dns_radios.items() if rb.isChecked()), "auto")
         p = dns.BY_KEY[key]
-        dlg = HelperDialog(self, "Nastavení DNS", dns.helper_args(key), success_text=f"DNS: {p['name']}",
-                           fail_text="DNS se nepodařilo nastavit")
+        dlg = HelperDialog(self, tr('Nastavení DNS'), dns.helper_args(key), success_text=f"DNS: {p['name']}",
+                           fail_text=tr('DNS se nepodařilo nastavit'))
         dlg.exec()
         if dlg.ok:
-            database.log("system", "success", f"DNS nastaveno: {p['name']}")
+            database.log("system", "success", tr('DNS nastaveno: {name}').format(name=p['name']))
         self.reload(quiet=True)
         QTimer.singleShot(1500, self._dns_test)
         self.core.refresh_security()
 
     def _dns_test(self):
-        self.dns_test_lbl.setText("Testuji…")
+        self.dns_test_lbl.setText(tr('Testuji…'))
         self.dns_test_lbl.setStyleSheet("")
 
         def done(r):
-            parts = ["✅ Internet funguje" if r["works"] else "❌ Překlad jmen nefunguje"]
+            parts = [tr('✅ Internet funguje') if r["works"] else tr('❌ Překlad jmen nefunguje')]
             if r["ads_blocked"] is not None:
-                parts.append("reklamy se blokují" if r["ads_blocked"] else "reklamy se neblokují")
+                parts.append(tr('reklamy se blokují') if r["ads_blocked"] else tr('reklamy se neblokují'))
             self.dns_test_lbl.setText(" · ".join(parts))
             self.dns_test_lbl.setStyleSheet(f"color:{T['ok'] if r['works'] else T['danger']}; font-weight:600;")
         run_async(dns.test, on_done=done)
@@ -513,17 +501,17 @@ class FirewallPage(Page):
         self.fw_ic.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},40);border-radius:16px;")
         setup = self.core.c.get("fw_setup_done")
         if run_:
-            self.fw_title.setText("Firewall je zapnutý")
+            self.fw_title.setText(tr('Firewall je zapnutý'))
             b = snap.get("blocked24")
-            self.fw_sub.setText("Počítač je chráněný před nevyžádanými spojeními." +
-                                (f" Za posledních 24 hodin zablokováno {plural(b, 'pokus', 'pokusy', 'pokusů')} o připojení."
+            self.fw_sub.setText(tr('Počítač je chráněný před nevyžádanými spojeními.') +
+                                (tr(' Za posledních 24 hodin zablokováno {v0} o připojení.').format(v0=plural(b, 'pokus', 'pokusy', 'pokusů'))
                                  if b else ""))
         else:
-            self.fw_title.setText("Firewall je vypnutý" if inst else "Firewall není nainstalovaný")
-            self.fw_sub.setText("Kdokoli ve stejné síti se může pokusit připojit k programům ve vašem počítači."
-                                + (" Používáte ufw – Strážce ho nahradí firewalld." if snap.get("ufw_active") else ""))
+            self.fw_title.setText(tr('Firewall je vypnutý') if inst else tr('Firewall není nainstalovaný'))
+            self.fw_sub.setText(tr('Kdokoli ve stejné síti se může pokusit připojit k programům ve vašem počítači.')
+                                + (tr(' Používáte ufw – Strážce ho nahradí firewalld.') if snap.get("ufw_active") else ""))
         self.fw_btn.setVisible(not (run_ and setup))
-        self.fw_btn.setText("Nastavit firewall" if run_ else "Zapnout a nastavit firewall")
+        self.fw_btn.setText(tr('Nastavit firewall') if run_ else tr('Zapnout a nastavit firewall'))
         self.fw_toggle.setVisible(bool(setup) or run_)
         self.fw_toggle.setCheckedSilently(run_)
         self.net_combo.blockSignals(True)
@@ -567,7 +555,7 @@ class DeviceCard(Card):
         top.addWidget(self.ic)
         top.addSpacing(6)
         col = QVBoxLayout()
-        col.addWidget(label("Webkamera" if dev == "camera" else "Mikrofon", "H2"))
+        col.addWidget(label(tr('Webkamera') if dev == "camera" else tr('Mikrofon'), "H2"))
         self.state = label("", "Muted", wrap=True)
         col.addWidget(self.state)
         top.addLayout(col, 1)
@@ -584,19 +572,19 @@ class DeviceCard(Card):
         c = qc(col)
         self.ic.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},40);border-radius:16px;")
         if off:
-            self.state.setText("Vypnutá – žádná aplikace ji nemůže použít." if self.dev == "camera"
-                               else "Ztlumený – aplikace nic neuslyší.")
+            self.state.setText(tr('Vypnutá – žádná aplikace ji nemůže použít.') if self.dev == "camera"
+                               else tr('Ztlumený – aplikace nic neuslyší.'))
         elif in_use:
-            self.state.setText("Právě se používá")
+            self.state.setText(tr('Právě se používá'))
         else:
-            self.state.setText("Nepoužívá se")
+            self.state.setText(tr('Nepoužívá se'))
         self.users.setText(("● " + ", ".join(users)) if in_use else "")
         self.users.setStyleSheet(f"color:{T['danger']}; font-weight:700;")
 
 
 class PrivacyPage(Page):
-    title = "Soukromí"
-    subtitle = "Uvidíte, která aplikace zapnula kameru nebo mikrofon, a jedním klikem je můžete vypnout."
+    title = tr('Soukromí')
+    subtitle = tr('Uvidíte, která aplikace zapnula kameru nebo mikrofon, a jedním klikem je můžete vypnout.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
@@ -612,26 +600,25 @@ class PrivacyPage(Page):
         c = Card()
         self.guard = Toggle(core.c.get("privacy_guard"))
         self.guard.toggled.connect(self._guard)
-        c.lay.addWidget(SettingRow("Upozornit, když aplikace zapne kameru nebo mikrofon",
-                                   "Strážce hlídá přístup ke kameře a mikrofonu a ohlásí každou aplikaci, která je začne "
-                                   "používat. Spotřeba je zanedbatelná.", self.guard, "eye"))
+        c.lay.addWidget(SettingRow(tr('Upozornit, když aplikace zapne kameru nebo mikrofon'),
+                                   tr('Strážce hlídá přístup ke kameře a mikrofonu a ohlásí každou aplikaci, která je začne používat. Spotřeba je zanedbatelná.'), self.guard, "eye"))
         c.lay.addWidget(hline())
-        c.lay.addWidget(label("Důvěryhodné aplikace (bez upozornění)", "H3"))
+        c.lay.addWidget(label(tr('Důvěryhodné aplikace (bez upozornění)'), "H3"))
         self.trusted = QListWidget()
         self.trusted.setMaximumHeight(110)
         c.lay.addWidget(self.trusted)
         r = QHBoxLayout()
-        r.addWidget(btn("Odebrat", "minus", None, self._untrust))
+        r.addWidget(btn(tr('Odebrat'), "minus", None, self._untrust))
         r.addStretch()
         c.lay.addLayout(r)
         self.lay.addWidget(c)
         h = Card()
-        h.lay.addWidget(label("Historie přístupů", "H2"))
-        self.hist = table(["Čas", "Zařízení", "Aplikace"], 2)
+        h.lay.addWidget(label(tr('Historie přístupů'), "H2"))
+        self.hist = table([tr('Čas'), tr('Zařízení'), tr('Aplikace')], 2)
         self.hist.setMinimumHeight(200)
         h.lay.addWidget(self.hist)
         r2 = QHBoxLayout()
-        r2.addWidget(btn("Označit jako důvěryhodnou", "check", None, self._trust_selected))
+        r2.addWidget(btn(tr('Označit jako důvěryhodnou'), "check", None, self._trust_selected))
         r2.addStretch()
         h.lay.addLayout(r2)
         self.lay.addWidget(h)
@@ -654,34 +641,33 @@ class PrivacyPage(Page):
         self.cam.show_state(bool(cam_users), cam_users, snap["camera_blocked"])
         self.mic.show_state(bool(mic_users), mic_users, bool(snap["mic_muted"]))
         if not snap["camera_present"] and not snap["camera_blocked"]:
-            self.cam.state.setText("Kamera nebyla nalezena.")
+            self.cam.state.setText(tr('Kamera nebyla nalezena.'))
         self.cam.button.setVisible(snap["camera_present"] or snap["camera_blocked"])
-        self.cam.button.setText("Zapnout kameru" if snap["camera_blocked"] else "Vypnout kameru")
+        self.cam.button.setText(tr('Zapnout kameru') if snap["camera_blocked"] else tr('Vypnout kameru'))
         self.cam.button.setIcon(icon("check" if snap["camera_blocked"] else "lock", T["text"], 16))
-        self.mic.button.setText("Zapnout mikrofon" if snap["mic_muted"] else "Ztlumit mikrofon")
+        self.mic.button.setText(tr('Zapnout mikrofon') if snap["mic_muted"] else tr('Ztlumit mikrofon'))
         self.mic.button.setIcon(icon("check" if snap["mic_muted"] else "x", T["text"], 16))
         self.mic.button.setEnabled(snap["mic_muted"] is not None)
 
     def _cam_btn(self):
         blocked = bool(self.snap and self.snap["camera_blocked"])
-        if not blocked and not confirm(self, "Vypnout webkameru?", "Kamera se vypne pro všechny aplikace, dokud ji "
-                                       "tady znovu nezapnete (i po restartu).", "Vypnout"):
+        if not blocked and not confirm(self, tr('Vypnout webkameru?'), tr('Kamera se vypne pro všechny aplikace, dokud ji tady znovu nezapnete (i po restartu).'), tr('Vypnout')):
             return
         ok, msg = system.run_helper(["cam-unblock" if blocked else "cam-block"])
-        self.toast(msg.strip().splitlines()[-1].lstrip("> ") if ok and msg.strip() else ("Hotovo." if ok else msg[-150:]),
+        self.toast(msg.strip().splitlines()[-1].lstrip("> ") if ok and msg.strip() else (tr('Hotovo.') if ok else msg[-150:]),
                    "ok" if ok else "danger")
-        database.log("privacy", "info", "Webkamera " + ("zapnuta" if blocked else "vypnuta"))
+        database.log("privacy", "info", tr('Webkamera zapnuta') if blocked else tr('Webkamera vypnuta'))
         if self.core.privacy_mon:
             self.core.privacy_mon.snap = None
 
     def _mic_btn(self):
         muted = bool(self.snap and self.snap["mic_muted"])
         if privacy.set_mic_muted(not muted):
-            self.toast("Mikrofon zapnut." if muted else "Mikrofon ztlumen.", "ok")
+            self.toast(tr('Mikrofon zapnut.') if muted else tr('Mikrofon ztlumen.'), "ok")
             if self.core.privacy_mon:
                 self.core.privacy_mon.snap = None
         else:
-            self.toast("Mikrofon se nepodařilo přepnout.", "danger")
+            self.toast(tr('Mikrofon se nepodařilo přepnout.'), "danger")
 
     def _guard(self, on):
         self.core.c.set("privacy_guard", on)
@@ -700,8 +686,8 @@ class PrivacyPage(Page):
             r = self.hist.rowCount()
             self.hist.insertRow(r)
             name = e["title"].rsplit(" zapnul", 1)[0]
-            self.hist.setItem(r, 0, item(time.strftime("%d. %m. %Y %H:%M:%S", time.localtime(e["ts"]))))
-            self.hist.setItem(r, 1, item("Kamera" if e["detail"] == "camera" else "Mikrofon"))
+            self.hist.setItem(r, 0, item(time.strftime(tr('%d. %m. %Y %H:%M:%S'), time.localtime(e["ts"]))))
+            self.hist.setItem(r, 1, item(tr('Kamera') if e["detail"] == "camera" else tr('Mikrofon')))
             self.hist.setItem(r, 2, item(name, name))
 
     def _trust_selected(self):
@@ -750,7 +736,7 @@ class CheckRow(QFrame):
             pts = label(f"{it['points']}/{it['max']}", "Muted")
             l.addWidget(pts)
         if it.get("fix"):
-            b = QPushButton(it.get("fix_label") or "Opravit")
+            b = QPushButton(it.get("fix_label") or tr('Opravit'))
             b.setObjectName("Fix")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda: on_fix(it["fix"]))
@@ -758,8 +744,8 @@ class CheckRow(QFrame):
 
 
 class SecurityPage(Page):
-    title = "Zabezpečení"
-    subtitle = "Celkový přehled zabezpečení počítače. U každé slabiny najdete tlačítko, které ji opraví."
+    title = tr('Zabezpečení')
+    subtitle = tr('Celkový přehled zabezpečení počítače. U každé slabiny najdete tlačítko, které ji opraví.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
@@ -774,15 +760,15 @@ class SecurityPage(Page):
         hl.addWidget(self.ring)
         col = QVBoxLayout()
         col.addStretch()
-        self.s_title = label("Zjišťuji…", "H1")
+        self.s_title = label(tr('Zjišťuji…'), "H1")
         self.s_sub = label("", "Muted", wrap=True)
         col.addWidget(self.s_title)
         col.addWidget(self.s_sub)
         col.addSpacing(8)
         r = QHBoxLayout()
-        self.fixall = btn("Opravit vše, co jde", "wrench", "Primary", self._fix_all)
+        self.fixall = btn(tr('Opravit vše, co jde'), "wrench", "Primary", self._fix_all)
         r.addWidget(self.fixall)
-        r.addWidget(btn("Zkontrolovat znovu", "update", None, self.core.refresh_security))
+        r.addWidget(btn(tr('Zkontrolovat znovu'), "update", None, self.core.refresh_security))
         r.addStretch()
         col.addLayout(r)
         col.addStretch()
@@ -798,20 +784,19 @@ class SecurityPage(Page):
         ic.setPixmap(pixmap("spy", T["accent"], 26))
         top.addWidget(ic)
         tc = QVBoxLayout()
-        tc.addWidget(label("Kontrola spywaru a rootkitů", "H2"))
-        self.spy_sub = label("Hledá programy, které se tajně spouštějí, odposlouchávají klávesnici, kradou hesla "
-                             "nebo se skrývají v systému.", "Muted", wrap=True)
+        tc.addWidget(label(tr('Kontrola spywaru a rootkitů'), "H2"))
+        self.spy_sub = label(tr('Hledá programy, které se tajně spouštějí, odposlouchávají klávesnici, kradou hesla nebo se skrývají v systému.'), "Muted", wrap=True)
         tc.addWidget(self.spy_sub)
         top.addLayout(tc, 1)
         sp.lay.addLayout(top)
         br = QHBoxLayout()
-        self.spy_btn = btn("Rychlá kontrola", "scan", "Primary", lambda: self.spy_scan(False))
-        self.spy_deep_btn = btn("Hloubková kontrola celého systému", "lock", None, lambda: self.spy_scan(True))
+        self.spy_btn = btn(tr('Rychlá kontrola'), "scan", "Primary", lambda: self.spy_scan(False))
+        self.spy_deep_btn = btn(tr('Hloubková kontrola celého systému'), "lock", None, lambda: self.spy_scan(True))
         br.addWidget(self.spy_btn)
         br.addWidget(self.spy_deep_btn)
         br.addStretch()
         sp.lay.addLayout(br)
-        self.spy_t = table(["Závažnost", "Nález", "Podrobnosti"], 2)
+        self.spy_t = table([tr('Závažnost'), tr('Nález'), tr('Podrobnosti')], 2)
         self.spy_t.setMinimumHeight(170)
         self.spy_t.setWordWrap(True)
         self.spy_t.itemSelectionChanged.connect(self._spy_sel)
@@ -820,19 +805,19 @@ class SecurityPage(Page):
         ar.setHorizontalSpacing(8)
         ar.setVerticalSpacing(8)
         self.act_btns = {}
-        for n, (key, txt, ic_) in enumerate( (("quarantine", "Do karantény", "box"), ("kill", "Ukončit proces", "stop"),
-                              ("disable_unit", "Vypnout službu", "power"), ("remove_cron", "Odebrat úlohu", "trash"),
-                              ("remove_line", "Odebrat řádek", "trash"), ("open", "Otevřít", "external"),
-                              ("ignore", "Důvěřuji – nehlásit", "check"))):
+        for n, (key, txt, ic_) in enumerate( (("quarantine", tr('Do karantény'), "box"), ("kill", tr('Ukončit proces'), "stop"),
+                              ("disable_unit", tr('Vypnout službu'), "power"), ("remove_cron", tr('Odebrat úlohu'), "trash"),
+                              ("remove_line", tr('Odebrat řádek'), "trash"), ("open", tr('Otevřít'), "external"),
+                              ("ignore", tr('Důvěřuji – nehlásit'), "check"))):
             b = btn(txt, ic_, None, lambda _=False, k=key: self._spy_act(k))
             b.setEnabled(False)
             self.act_btns[key] = b
             ar.addWidget(b, n // 4, n % 4)
         sp.lay.addLayout(ar)
         sp.lay.addWidget(hline())
-        sp.lay.addWidget(label("Co se v počítači spouští a co je nainstalováno", "H3"))
+        sp.lay.addWidget(label(tr('Co se v počítači spouští a co je nainstalováno'), "H3"))
         self.inv = QTreeWidget()
-        self.inv.setHeaderLabels(["Položka", "Podrobnosti"])
+        self.inv.setHeaderLabels([tr('Položka'), tr('Podrobnosti')])
         self.inv.setMinimumHeight(180)
         self.inv.setColumnWidth(0, 330)
         sp.lay.addWidget(self.inv)
@@ -847,11 +832,11 @@ class SecurityPage(Page):
         self.ring.set_value(sc / 100)
         self.ring.center_text = str(sc)
         lvl = "ok" if sc >= 85 else "warn" if sc >= 60 else "danger"
-        self.s_title.setText({"ok": "Výborné zabezpečení", "warn": "Dobré, ale jde to lépe",
-                              "danger": "Slabé zabezpečení"}[lvl])
+        self.s_title.setText({"ok": tr('Výborné zabezpečení'), "warn": tr('Dobré, ale jde to lépe'),
+                              "danger": tr('Slabé zabezpečení')}[lvl])
         fixable = [i for i in res["items"] if i.get("fix") and not i["ok"]]
-        self.s_sub.setText("Všechno důležité je v pořádku." if not fixable else
-                           f"{plural(len(fixable), 'věc', 'věci', 'věcí')} můžete zlepšit.")
+        self.s_sub.setText(tr('Všechno důležité je v pořádku.') if not fixable else
+                           tr('{v0} můžete zlepšit.').format(v0=plural(len(fixable), 'věc', 'věci', 'věcí')))
         self.fixall.setVisible(bool([i for i in fixable if i["fix"] in AUTO_FIX]))
         c = qc(T[lvl])
         self.hero.setStyleSheet(f"#Hero{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba({c.red()},{c.green()},"
@@ -875,14 +860,14 @@ class SecurityPage(Page):
     def _spy_summary(self):
         last = self.core.c.get("spy_last")
         if last:
-            self.spy_sub.setText(f"Poslední kontrola: {time.strftime('%d. %m. %Y %H:%M', time.localtime(last['ts']))} · "
-                                 + ("bez nálezů" if not last.get("count") else
+            self.spy_sub.setText(tr('Poslední kontrola: {v0} · ').format(v0=time.strftime(tr('%d. %m. %Y %H:%M'), time.localtime(last['ts'])))
+                                 + (tr('bez nálezů') if not last.get("count") else
                                     plural(last["count"], "nález", "nálezy", "nálezů")))
 
     def spy_scan(self, deep=False):
         self.spy_btn.setEnabled(False)
         self.spy_deep_btn.setEnabled(False)
-        self.spy_sub.setText("Kontroluji…")
+        self.spy_sub.setText(tr('Kontroluji…'))
 
         def work():
             f, inv = spyware.user_checks()
@@ -896,11 +881,11 @@ class SecurityPage(Page):
                         f += d["findings"]
                         inv += d["inventory"]
                     except (ValueError, KeyError):
-                        extra.append("Hloubkovou kontrolu se nepodařilo vyhodnotit.")
+                        extra.append(tr('Hloubkovou kontrolu se nepodařilo vyhodnotit.'))
                 else:
-                    extra.append("Hloubková kontrola: " + (out.strip().splitlines() or ["zrušeno"])[-1])
+                    extra.append(tr('Hloubková kontrola: ') + (out.strip().splitlines() or [tr('zrušeno')])[-1])
                 ok2, out2 = system.run_helper(["rkhunter-check"], timeout=900)
-                if ok2 and "rkhunter není" not in out2:
+                if ok2 and tr('rkhunter není') not in out2:
                     f += spyware.parse_rkhunter(out2)
             seen, uniq = set(), []
             for x in f:
@@ -917,7 +902,7 @@ class SecurityPage(Page):
         high = sum(1 for x in self.findings if x["level"] == "high")
         self.core.c.set("spy_last", {"ts": time.time(), "count": len(self.findings), "high": high})
         database.log("scan", "danger" if high else "success",
-                     "Kontrola spywaru: " + (plural(len(self.findings), "nález", "nálezy", "nálezů") if self.findings else "bez nálezů"),
+                     tr('Kontrola spywaru: ') + (plural(len(self.findings), "nález", "nálezy", "nálezů") if self.findings else tr('bez nálezů')),
                      "\n".join(f"{x['title']}: {x['desc']}" for x in self.findings[:30]))
         self.spy_btn.setEnabled(True)
         self.spy_deep_btn.setEnabled(True)
@@ -940,7 +925,7 @@ class SecurityPage(Page):
         if extra:
             self.toast(" ".join(extra), "warn")
         if high:
-            system.notify("Strážce: podezřelé nálezy", plural(high, "nález", "nálezy", "nálezů") + " vysoké závažnosti.",
+            system.notify(tr('Strážce: podezřelé nálezy'), plural(high, "nález", "nálezy", "nálezů") + tr(' vysoké závažnosti.'),
                           "critical", "security-low")
         self.core.refresh_security()
 
@@ -957,7 +942,7 @@ class SecurityPage(Page):
         if not self.findings:
             self.spy_t.insertRow(0)
             self.spy_t.setItem(0, 0, item("✓", color="ok"))
-            self.spy_t.setItem(0, 1, item("Nic podezřelého nebylo nalezeno"))
+            self.spy_t.setItem(0, 1, item(tr('Nic podezřelého nebylo nalezeno')))
             self.spy_t.setItem(0, 2, item(""))
         self.spy_t.resizeRowsToContents()
 
@@ -986,7 +971,7 @@ class SecurityPage(Page):
                 system.open_path(x["path"]) if os.path.isfile(x["path"]) else system.show_in_folder(x["path"])
             return
         elif act == "kill":
-            if not confirm(self, "Ukončit proces?", f"{x['title']}<br>PID {x['pid']}", "Ukončit", True):
+            if not confirm(self, tr('Ukončit proces?'), f"{x['title']}<br>PID {x['pid']}", tr('Ukončit'), True):
                 return
             try:
                 os.kill(x["pid"], 9)
@@ -996,7 +981,7 @@ class SecurityPage(Page):
                 pass
         elif act == "quarantine":
             if not x.get("path") or not os.path.isfile(x["path"]):
-                self.toast("Soubor už neexistuje.", "warn")
+                self.toast(tr('Soubor už neexistuje.'), "warn")
                 return
             ok, msg = quarantine.quarantine(x["path"], "Strazce.Spyware." + x["category"].replace(" ", "_"), "antispyware")
             self.core.quarantine_changed.emit()
@@ -1012,9 +997,9 @@ class SecurityPage(Page):
             database.log("system", "info", f"Antispyware: {act}", f"{x['title']}\n{x['desc']}")
             self.findings = [f for f in self.findings if f["id"] != x["id"]]
             self._fill_findings()
-            self.toast("Hotovo.", "ok")
+            self.toast(tr('Hotovo.'), "ok")
         else:
-            self.toast("Nepodařilo se: " + str(msg)[-150:], "danger")
+            self.toast(tr('Nepodařilo se: ') + str(msg)[-150:], "danger")
 
     def on_show(self):
         if self.core.security:
@@ -1039,7 +1024,7 @@ def _remove_cron_line(line):
 
 def _remove_line(path, line):
     if not path or not line:
-        return False, "Chybí údaje"
+        return False, tr('Chybí údaje')
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             content = f.read()
@@ -1049,9 +1034,9 @@ def _remove_line(path, line):
         lines = [l for l in content.split("\n") if l != line]
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
-        return True, f"Záloha: {backup}"
+        return True, tr('Záloha: {backup}').format(backup=backup)
     except PermissionError:
-        return False, "Soubor patří správci – upravte ho ručně."
+        return False, tr('Soubor patří správci – upravte ho ručně.')
     except OSError as e:
         return False, str(e)
 
@@ -1064,7 +1049,7 @@ class NetworkDialog(QDialog):
     def __init__(self, parent, conn):
         super().__init__(parent)
         self.choice = None
-        self.setWindowTitle("Nová síť")
+        self.setWindowTitle(tr('Nová síť'))
         self.setMinimumWidth(820)
         l = QVBoxLayout(self)
         l.setContentsMargins(26, 24, 26, 20)
@@ -1075,12 +1060,12 @@ class NetworkDialog(QDialog):
         ic.setPixmap(pixmap("wifi" if wifi else "ethernet", T["accent"], 34))
         top.addWidget(ic)
         col = QVBoxLayout()
-        col.addWidget(label(f"Připojili jste se k síti „{conn['name']}“", "H2"))
-        col.addWidget(label("Jde o síť, které důvěřujete? Podle toho Strážce nastaví firewall.", "Muted", wrap=True))
+        col.addWidget(label(tr('Připojili jste se k síti „{name}“').format(name=conn['name']), "H2"))
+        col.addWidget(label(tr('Jde o síť, které důvěřujete? Podle toho Strážce nastaví firewall.'), "Muted", wrap=True))
         top.addLayout(col, 1)
         l.addLayout(top)
         if conn.get("wifi_security") == "":
-            w = label("⚠ Tato Wi-Fi není zabezpečená heslem. Doporučujeme Veřejnou síť.", None, wrap=True)
+            w = label(tr('⚠ Tato Wi-Fi není zabezpečená heslem. Doporučujeme Veřejnou síť.'), None, wrap=True)
             w.setStyleSheet(f"color:{T['warn']}; font-weight:600;")
             l.addWidget(w)
         row = QHBoxLayout()
@@ -1093,7 +1078,7 @@ class NetworkDialog(QDialog):
         l.addLayout(row)
         b = QHBoxLayout()
         b.addStretch()
-        later = QPushButton("Rozhodnu se později")
+        later = QPushButton(tr('Rozhodnu se později'))
         later.setObjectName("Ghost")
         later.clicked.connect(self.reject)
         b.addWidget(later)

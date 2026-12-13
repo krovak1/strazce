@@ -10,6 +10,7 @@ import uuid
 
 from .config import QUARANTINE_DIR
 from . import database, system
+from .i18n import tr
 
 MAGIC = b"STRAZCEQ1"
 CHUNK = 1 << 20
@@ -41,7 +42,7 @@ def sha256_file(path):
 def quarantine(path, signature, source="scan"):
     """Přesune soubor do karantény. Vrací (ok, zpráva)."""
     if not os.path.isfile(path) or os.path.islink(path):
-        return False, "Soubor už neexistuje"
+        return False, tr('Soubor už neexistuje')
     qid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
     key = secrets.token_bytes(32)
     try:
@@ -58,7 +59,7 @@ def quarantine(path, signature, source="scan"):
         ok, msg = system.run_helper(["quarantine-take", path, _blob_path(qid) + ".raw", str(os.getuid())])
         if not ok:
             _cleanup(qid)
-            return False, "Nedostatečná oprávnění: " + msg
+            return False, tr('Nedostatečná oprávnění: ') + msg
         raw = _blob_path(qid) + ".raw"
         st = os.stat(raw)
         h = hashlib.sha256()
@@ -89,12 +90,12 @@ def quarantine(path, signature, source="scan"):
             ok, msg = system.run_helper(["remove", path])
             if not ok:
                 delete(qid, log=False)
-                return False, "Soubor nelze odstranit: " + msg
+                return False, tr('Soubor nelze odstranit: ') + msg
         except OSError as e:
             delete(qid, log=False)
             return False, str(e)
-    database.add_threat(path, signature, source, "karanténa")
-    database.log("quarantine", "warning", f"Přesunuto do karantény: {os.path.basename(path)}",
+    database.add_threat(path, signature, source, tr('karanténa'))
+    database.log("quarantine", "warning", tr('Přesunuto do karantény: {v0}').format(v0=os.path.basename(path)),
                  f"{path}\n{signature}")
     return True, qid
 
@@ -133,7 +134,7 @@ def _decrypt_to(meta, dest):
     key = bytes.fromhex(meta["key"])
     with open(_blob_path(meta["id"]), "rb") as src, open(dest, "wb") as dst:
         if src.read(len(MAGIC)) != MAGIC:
-            raise ValueError("Poškozený soubor karantény")
+            raise ValueError(tr('Poškozený soubor karantény'))
         # klíč se opakuje po 32 bajtech a CHUNK je jeho násobkem – zarovnání sedí
         for b in iter(lambda: src.read(CHUNK), b""):
             dst.write(_xor(b, key))
@@ -142,7 +143,7 @@ def _decrypt_to(meta, dest):
 def restore(qid, dest=None):
     meta = get(qid)
     if not meta:
-        return False, "Položka nenalezena"
+        return False, tr('Položka nenalezena')
     target = dest or meta["path"]
     if os.path.exists(target):
         root, ext = os.path.splitext(target)
@@ -152,9 +153,9 @@ def restore(qid, dest=None):
         _decrypt_to(meta, target)
         os.chmod(target, meta.get("mode", 0o644) & 0o777)
     except OSError as e:
-        return False, f"Obnovení selhalo ({e}). Zkuste obnovit do jiné složky."
+        return False, tr('Obnovení selhalo ({e}). Zkuste obnovit do jiné složky.').format(e=e)
     delete(qid, log=False)
-    database.log("quarantine", "info", f"Obnoveno z karantény: {meta['name']}", target)
+    database.log("quarantine", "info", tr('Obnoveno z karantény: {name}').format(name=meta['name']), target)
     return True, target
 
 
@@ -174,7 +175,7 @@ def delete(qid, log=True):
     meta = get(qid)
     _cleanup(qid)
     if log and meta:
-        database.log("quarantine", "info", f"Trvale smazáno z karantény: {meta['name']}", meta["path"])
+        database.log("quarantine", "info", tr('Trvale smazáno z karantény: {name}').format(name=meta['name']), meta["path"])
     return True
 
 

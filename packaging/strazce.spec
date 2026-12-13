@@ -1,5 +1,5 @@
 Name:           strazce
-Version:        2.0.0
+Version:        2.1.0
 Release:        1%{?dist}
 Summary:        Strážce – antivirus pro Linux postavený na ClamAV
 License:        GPL-3.0-or-later
@@ -48,6 +48,10 @@ if [ $1 -eq 0 ]; then
 fi
 
 %changelog
+* Sun Dec 13 2026 Marek Chromý <marekchromy@seznam.cz> - 2.1.0-1
+- English localization (automatic by system language, switch in Settings)
+- Czech/English helper messages, desktop entries, Dolphin and Nemo menus, polkit
+
 * Sun Dec 13 2026 Marek Chromý <marekchromy@seznam.cz> - 2.0.0-1
 - Firewall a síť: profily sítí, aplikace a služby, režim úkrytu, dotaz na novou síť
 - Bezpečné DNS: AdGuard, DNS4EU, Quad9, Cloudflare, CZ.NIC, Google (DNS-over-TLS)

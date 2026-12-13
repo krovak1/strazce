@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import clamav, database
+from .i18n import tr
 
 try:
     from watchdog.observers import Observer
@@ -76,13 +77,13 @@ class RealtimeGuard:
     def start(self):
         if not HAVE_WATCHDOG:
             self.mode = "off"
-            self.on_status("off", "Chybí knihovna watchdog (python3-watchdog)")
+            self.on_status("off", tr('Chybí knihovna watchdog (python3-watchdog)'))
             return False
         self.stop()
         self.paths = [p for p in self.c.get("realtime_paths") if os.path.isdir(p)]
         self._excl = None
         if not self.paths:
-            self.on_status("off", "Nejsou nastavené žádné sledované složky")
+            self.on_status("off", tr('Nejsou nastavené žádné sledované složky'))
             return False
         self.observer = Observer()
         h = _Handler(self)
@@ -90,7 +91,7 @@ class RealtimeGuard:
             try:
                 self.observer.schedule(h, p, recursive=(p not in ("/tmp", "/var/tmp")))
             except OSError as e:
-                database.log("realtime", "warning", f"Nelze sledovat {p}", str(e))
+                database.log("realtime", "warning", tr('Nelze sledovat {p}').format(p=p), str(e))
         self.observer.daemon = True
         self.observer.start()
         self.running = True
@@ -100,18 +101,18 @@ class RealtimeGuard:
         return True
 
     def _detect_mode(self, force=False):
-        tr = None if self.c.get("eco_mode") else clamav.clamd_selftest(force)
-        self.transport = tr
-        if tr:
+        transport = None if self.c.get("eco_mode") else clamav.clamd_selftest(force)
+        self.transport = transport
+        if transport:
             self.mode = "clamd"
-            self.on_status("clamd", "Aktivní – okamžitá kontrola přes clamd")
+            self.on_status("clamd", tr('Aktivní – okamžitá kontrola přes clamd'))
         else:
             self.mode = "limited"
-            if not self.c.get("eco_mode") and clamav._TRANSPORT.get("error") not in (None, "clamd neodpovídá"):
-                self.last_error = "clamd odmítá soubory: " + clamav._TRANSPORT["error"]
-                database.log("realtime", "warning", "clamd nedokáže kontrolovat soubory – používám clamscan",
+            if not self.c.get("eco_mode") and clamav._TRANSPORT.get("error") not in (None, tr('clamd neodpovídá')):
+                self.last_error = tr('clamd odmítá soubory: ') + clamav._TRANSPORT["error"]
+                database.log("realtime", "warning", tr('clamd nedokáže kontrolovat soubory – používám clamscan'),
                              clamav._TRANSPORT["error"])
-            self.on_status("limited", "Omezený režim – služba clamd neběží")
+            self.on_status("limited", tr('Omezený režim – služba clamd neběží'))
 
     def stop(self):
         self.running = False
@@ -123,7 +124,7 @@ class RealtimeGuard:
                 pass
             self.observer = None
         self.mode = "off"
-        self.on_status("off", "Vypnuto")
+        self.on_status("off", tr('Vypnuto'))
 
     # ---------------------------------------------------------------
     def enqueue(self, path):
@@ -171,7 +172,7 @@ class RealtimeGuard:
                 self._worker_step()
             except Exception as e:          # vlákno ochrany nesmí nikdy tiše skončit
                 self.last_error = f"{type(e).__name__}: {e}"
-                database.log("realtime", "warning", "Chyba ochrany v reálném čase", self.last_error)
+                database.log("realtime", "warning", tr('Chyba ochrany v reálném čase'), self.last_error)
                 time.sleep(1)
 
     def _worker_step(self):
@@ -186,7 +187,7 @@ class RealtimeGuard:
                 old = self.mode
                 self._detect_mode()
                 if old != self.mode:
-                    database.log("realtime", "info", f"Ochrana v reálném čase: režim {self.mode}")
+                    database.log("realtime", "info", tr('Ochrana v reálném čase: režim {mode}').format(mode=self.mode))
             return
         batch = [path]
         if self.mode == "limited":
@@ -219,8 +220,8 @@ class RealtimeGuard:
         try:
             self.on_threat(p, sig)
         except Exception as e:
-            self.last_error = f"Zpracování nálezu selhalo: {e}"
-            database.log("realtime", "warning", "Zpracování nálezu selhalo", f"{p}\n{e}")
+            self.last_error = tr('Zpracování nálezu selhalo: {e}').format(e=e)
+            database.log("realtime", "warning", tr('Zpracování nálezu selhalo'), f"{p}\n{e}")
 
     def _scan_clamd(self, batch):
         cl = clamav.Clamd(timeout=120, transport=self.transport)
@@ -255,7 +256,7 @@ class RealtimeGuard:
                                ["--no-summary", "--stdout", "--infected", "--file-list=" + lst],
                                capture_output=True, text=True, timeout=600)
             if r.returncode not in (0, 1):
-                self.last_error = f"clamscan skončil s kódem {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}"
+                self.last_error = tr('clamscan skončil s kódem {returncode}: {v0}').format(returncode=r.returncode, v0=(r.stderr or r.stdout).strip()[-300:])
             for line in r.stdout.splitlines():
                 if line.endswith(" FOUND") and ": " in line:
                     p, res = line.rsplit(": ", 1)

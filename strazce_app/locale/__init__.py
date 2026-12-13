@@ -1,0 +1,1 @@
+"""Překladové katalogy."""

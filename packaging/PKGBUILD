@@ -1,6 +1,6 @@
 # Maintainer: Marek Chromý <marekchromy@seznam.cz>
 pkgname=strazce
-pkgver=2.0.0
+pkgver=2.1.0
 pkgrel=1
 pkgdesc="Strážce – antivirus pro Linux postavený na ClamAV"
 arch=('any')

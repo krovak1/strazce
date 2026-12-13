@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QPl
 from .theme import T, pixmap
 from .widgets import RingProgress, label
 from .. import system
+from ..i18n import tr
 
 
 class _HelperThread(QThread):
@@ -31,8 +32,8 @@ class _HelperThread(QThread):
 class HelperDialog(QDialog):
     """Spustí strazce-helper s právy správce a srozumitelně ukáže průběh."""
 
-    def __init__(self, parent, title, args, humanize=None, success_text="Hotovo",
-                 fail_text="Operace se nezdařila"):
+    def __init__(self, parent, title, args, humanize=None, success_text=tr('Hotovo'),
+                 fail_text=tr('Operace se nezdařila')):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumSize(560, 400)
@@ -48,7 +49,7 @@ class HelperDialog(QDialog):
         top.addWidget(self.ring)
         col = QVBoxLayout()
         self.h = label(title, "H2")
-        self.s = label("Potvrďte prosím oprávnění správce v systémovém okně…", "Muted", wrap=True)
+        self.s = label(tr('Potvrďte prosím oprávnění správce v systémovém okně…'), "Muted", wrap=True)
         col.addStretch()
         col.addWidget(self.h)
         col.addWidget(self.s)
@@ -61,7 +62,7 @@ class HelperDialog(QDialog):
         lay.addWidget(self.console, 1)
         bl = QHBoxLayout()
         bl.addStretch()
-        self.btn = QPushButton("Zavřít")
+        self.btn = QPushButton(tr('Zavřít'))
         self.btn.setObjectName("Primary")
         self.btn.setEnabled(False)
         self.btn.clicked.connect(self.accept)
@@ -86,10 +87,10 @@ class HelperDialog(QDialog):
         self.ring.center_text = "✓" if self.ok else "!"
         if self.ok:
             self.h.setText(self.success_text)
-            self.s.setText("Vše proběhlo v pořádku.")
+            self.s.setText(tr('Vše proběhlo v pořádku.'))
         else:
             self.h.setText(self.fail_text)
-            self.s.setText("Ověření bylo zrušeno." if rc in (126, 127) else "Podrobnosti najdete níže.")
+            self.s.setText(tr('Ověření bylo zrušeno.') if rc in (126, 127) else tr('Podrobnosti najdete níže.'))
         self.btn.setEnabled(True)
 
     def closeEvent(self, e):
@@ -99,7 +100,7 @@ class HelperDialog(QDialog):
             super().closeEvent(e)
 
 
-def confirm(parent, title, text, ok_text="Ano", danger=False):
+def confirm(parent, title, text, ok_text=tr('Ano'), danger=False):
     box = QMessageBox(parent)
     box.setWindowTitle(title)
     box.setText(f"<b>{title}</b>")
@@ -107,7 +108,7 @@ def confirm(parent, title, text, ok_text="Ano", danger=False):
     box.setIconPixmap(pixmap("alert" if danger else "info", T["danger"] if danger else T["accent"], 40))
     yes = box.addButton(ok_text, QMessageBox.ButtonRole.AcceptRole)
     yes.setObjectName("Danger" if danger else "Primary")
-    box.addButton("Zrušit", QMessageBox.ButtonRole.RejectRole)
+    box.addButton(tr('Zrušit'), QMessageBox.ButtonRole.RejectRole)
     box.exec()
     return box.clickedButton() is yes
 

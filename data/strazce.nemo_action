@@ -1,6 +1,8 @@
 [Nemo Action]
-Name=Zkontrolovat na viry (Strážce)
-Comment=Antivirová kontrola vybraných souborů
+Name=Scan for viruses (Strážce)
+Name[cs]=Zkontrolovat na viry (Strážce)
+Comment=Antivirus scan of the selected files
+Comment[cs]=Antivirová kontrola vybraných souborů
 Exec=strazce --scan-path %F
 Icon-Name=strazce
 Selection=Any

@@ -20,9 +20,11 @@ from .widgets import (Card, ShieldWidget, RingProgress, Toggle, SettingRow, Tile
                       DropZone, ProblemRow, label, hline, shadow)
 from .dialogs import HelperDialog, confirm, info
 from .core import run_async, human_size, human_ago, plural
+from ..i18n import tr
+from .. import i18n
 
 EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
-SEV_LABEL = {"high": ("Vysoká", "danger"), "medium": ("Střední", "warn"), "low": ("Nízká", "info")}
+SEV_LABEL = {"high": (tr('Vysoká'), "danger"), "medium": (tr('Střední'), "warn"), "low": (tr('Nízká'), "info")}
 
 
 def btn(text, icon_name=None, obj=None, slot=None, color=None):
@@ -113,7 +115,7 @@ class OverviewPage(Page):
         hl.addWidget(self.shield)
         col = QVBoxLayout()
         col.addStretch()
-        self.h_title = label("Zjišťuji stav ochrany…", "H1")
+        self.h_title = label(tr('Zjišťuji stav ochrany…'), "H1")
         self.h_sub = label("", "Muted", wrap=True)
         col.addWidget(self.h_title)
         col.addWidget(self.h_sub)
@@ -132,8 +134,8 @@ class OverviewPage(Page):
         col.addWidget(self.scan_bar)
         bl = QHBoxLayout()
         bl.setSpacing(10)
-        self.b_scan = btn("Chytrá kontrola", "bolt", "Primary", lambda: self.win.quick_scan("smart"))
-        self.b_upd = btn("Aktualizovat", "update", None, self.win.update_db)
+        self.b_scan = btn(tr('Chytrá kontrola'), "bolt", "Primary", lambda: self.win.quick_scan("smart"))
+        self.b_upd = btn(tr('Aktualizovat'), "update", None, self.win.update_db)
         bl.addWidget(self.b_scan)
         bl.addWidget(self.b_upd)
         bl.addStretch()
@@ -143,7 +145,7 @@ class OverviewPage(Page):
         sc = QVBoxLayout()
         sc.setSpacing(2)
         self.score_ring = RingProgress(118)
-        self.score_ring.sub_text = "zabezpečení"
+        self.score_ring.sub_text = tr('zabezpečení')
         self.score_ring.setCursor(Qt.CursorShape.PointingHandCursor)
         self.score_ring.mouseReleaseEvent = lambda e: self.win.go("security")
         sc.addWidget(self.score_ring, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -162,10 +164,10 @@ class OverviewPage(Page):
 
         grid = QGridLayout()
         grid.setSpacing(14)
-        self.c_rt = StatCard("shield", "Ochrana v reálném čase")
-        self.c_db = StatCard("database", "Virová databáze")
-        self.c_scan = StatCard("scan", "Poslední kontrola")
-        self.c_q = StatCard("box", "Karanténa")
+        self.c_rt = StatCard("shield", tr('Ochrana v reálném čase'))
+        self.c_db = StatCard("database", tr('Virová databáze'))
+        self.c_scan = StatCard("scan", tr('Poslední kontrola'))
+        self.c_q = StatCard("box", tr('Karanténa'))
         self.c_rt.clicked.connect(lambda: self.win.go("protection"))
         self.c_db.clicked.connect(lambda: self.win.go("update"))
         self.c_scan.clicked.connect(lambda: self.win.go("scan"))
@@ -177,12 +179,12 @@ class OverviewPage(Page):
         row = QHBoxLayout()
         row.setSpacing(14)
         ch = Card()
-        ch.lay.addWidget(label("Zachycené hrozby – posledních 14 dní", "H3"))
+        ch.lay.addWidget(label(tr('Zachycené hrozby – posledních 14 dní'), "H3"))
         self.chart = BarChart()
         ch.lay.addWidget(self.chart)
         row.addWidget(ch, 3)
         sc = Card()
-        sc.lay.addWidget(label("Statistiky", "H3"))
+        sc.lay.addWidget(label(tr('Statistiky'), "H3"))
         self.stats_lbl = QLabel()
         self.stats_lbl.setTextFormat(Qt.TextFormat.RichText)
         self.stats_lbl.setWordWrap(True)
@@ -195,7 +197,7 @@ class OverviewPage(Page):
     def _score(self, res):
         self.score_ring.set_value(res["score"] / 100)
         self.score_ring.center_text = str(res["score"])
-        self.score_lbl.setText("Klikněte pro podrobnosti")
+        self.score_lbl.setText(tr('Klikněte pro podrobnosti'))
 
     def set_scanning(self, on, pct=None, text=""):
         self.scan_bar.setVisible(on)
@@ -218,7 +220,7 @@ class OverviewPage(Page):
             f"#Hero{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,"
             f"stop:0 rgba({c.red()},{c.green()},{c.blue()},46), {mid});"
             f"border:1px solid rgba({c.red()},{c.green()},{c.blue()},90);}}")
-        self.h_title.setText("Probíhá kontrola…" if scanning and state == "ok" else title)
+        self.h_title.setText(tr('Probíhá kontrola…') if scanning and state == "ok" else title)
         self.h_sub.setText(sub)
         while self.problems_lay.count():
             w = self.problems_lay.takeAt(0).widget()
@@ -229,10 +231,10 @@ class OverviewPage(Page):
             top = QWidget()
             tl = QHBoxLayout(top)
             tl.setContentsMargins(0, 0, 0, 0)
-            tl.addWidget(label("Doporučené kroky", "H2"))
+            tl.addWidget(label(tr('Doporučené kroky'), "H2"))
             tl.addStretch()
             if len(fixable) > 1:
-                tl.addWidget(btn("Opravit vše", "wrench", "Primary", lambda: self.win.fix_all(fixable)))
+                tl.addWidget(btn(tr('Opravit vše'), "wrench", "Primary", lambda: self.win.fix_all(fixable)))
             self.problems_lay.addWidget(top)
             for lvl, t, d, ft, key in problems:
                 self.problems_lay.addWidget(ProblemRow(lvl, t, d, ft, lambda _=False, k=key: self.win.fix(k)))
@@ -242,49 +244,49 @@ class OverviewPage(Page):
         c = self.core.c
         # real-time
         if not c.get("realtime_enabled"):
-            self.c_rt.set("Vypnuto", "Doporučujeme zapnout", "danger")
+            self.c_rt.set(tr('Vypnuto'), tr('Doporučujeme zapnout'), "danger")
         elif self.core.paused_until:
-            self.c_rt.set("Pozastaveno", "Obnoví se automaticky", "warn")
+            self.c_rt.set(tr('Pozastaveno'), tr('Obnoví se automaticky'), "warn")
         elif self.core.rt_mode == "clamd":
-            extra = " + systémová" if st["onaccess"] else ""
-            self.c_rt.set("Aktivní", f"Okamžitá kontrola{extra}", "ok")
+            extra = tr(' + systémová') if st["onaccess"] else ""
+            self.c_rt.set(tr('Aktivní'), tr('Okamžitá kontrola{extra}').format(extra=extra), "ok")
         elif self.core.rt_mode == "limited" and c.get("eco_mode"):
-            self.c_rt.set("Aktivní · úsporně", "Kontrola v dávkách, šetří paměť", "ok")
+            self.c_rt.set(tr('Aktivní · úsporně'), tr('Kontrola v dávkách, šetří paměť'), "ok")
         elif self.core.rt_mode == "limited":
-            self.c_rt.set("Omezený režim", "Spusťte službu clamd", "warn")
+            self.c_rt.set(tr('Omezený režim'), tr('Spusťte službu clamd'), "warn")
         else:
-            self.c_rt.set("Spouští se…", self.core.rt_text, "info")
+            self.c_rt.set(tr('Spouští se…'), self.core.rt_text, "info")
         # databáze
         if st["db_age"] is None:
-            self.c_db.set("Chybí", "Stáhněte databázi", "danger")
+            self.c_db.set(tr('Chybí'), tr('Stáhněte databázi'), "danger")
         else:
             daily = next((i for i in st["db"]["items"] if i["name"] == "daily"), None)
-            ver = f"verze {daily['version']}" if daily else ""
+            ver = tr('verze {version}').format(version=daily['version']) + " · " if daily else ""
             state = "ok" if st["db_age"] <= c.get("db_warn_days") else "warn"
-            self.c_db.set(human_ago(st["db"]["newest_ts"]).capitalize(), f"{ver} · {st['db']['total']:,} signatur".replace(",", " "), state)
+            self.c_db.set(human_ago(st["db"]["newest_ts"]).capitalize(), ver + tr('{total} signatur').format(total=i18n.number(st['db']['total'])), state)
         # kontrola
         last = st["stats"]["last"]
         if last:
             thr = last["threats"]
             self.c_scan.set(human_ago(last["finished"]).capitalize(),
                             f"{scanner.SCAN_KINDS.get(last['kind'], last['kind'])} · "
-                            + (plural(thr, "hrozba", "hrozby", "hrozeb") if thr else "bez hrozeb"), "danger" if thr else "ok")
+                            + (plural(thr, "hrozba", "hrozby", "hrozeb") if thr else tr('bez hrozeb')), "danger" if thr else "ok")
         else:
-            self.c_scan.set("Zatím neproběhla", "Spusťte první kontrolu", "info")
+            self.c_scan.set(tr('Zatím neproběhla'), tr('Spusťte první kontrolu'), "info")
         q = st["quarantine"]
-        self.c_q.set(plural(q, "soubor", "soubory", "souborů"), "Bezpečně izolováno" if q else "Prázdná",
+        self.c_q.set(plural(q, "soubor", "soubory", "souborů"), tr('Bezpečně izolováno') if q else tr('Prázdná'),
                      "warn" if q else "ok")
         days = 14
         vals = database.threats_per_day(days)
-        labels = [time.strftime("%d.%m", time.localtime(time.time() - (days - 1 - i) * 86400)) for i in range(days)]
+        labels = [time.strftime(tr('%d.%m'), time.localtime(time.time() - (days - 1 - i) * 86400)) for i in range(days)]
         self.chart.set_data(vals, labels)
         s = st["stats"]
         mu = T["muted"]
-        rows = [("Provedené kontroly", f"{s['scans']}"),
-                ("Zkontrolované soubory", f"{s['files']:,}".replace(",", " ")),
-                ("Nalezené hrozby celkem", f"{s['threats'] + s['realtime_threats']}"),
-                ("Jádro ClamAV", st["engine"] or "nenainstalováno"),
-                ("Plánovaná kontrola", st["next_scheduled"] or "vypnuto")]
+        rows = [(tr('Provedené kontroly'), f"{s['scans']}"),
+                (tr('Zkontrolované soubory'), f"{s['files']:,}".replace(",", i18n.thousands())),
+                (tr('Nalezené hrozby celkem'), f"{s['threats'] + s['realtime_threats']}"),
+                (tr('Jádro ClamAV'), st["engine"] or tr('nenainstalováno')),
+                (tr('Plánovaná kontrola'), st["next_scheduled"] or tr('vypnuto'))]
         self.stats_lbl.setText("<table width='100%' cellspacing='0' cellpadding='5'>" + "".join(
             f"<tr><td style='color:{mu}'>{a}</td><td align='right'><b>{b}</b></td></tr>" for a, b in rows)
             + "</table>")
@@ -293,8 +295,8 @@ class OverviewPage(Page):
 # =================================================================== KONTROLA
 
 class ScanPage(Page):
-    title = "Kontrola počítače"
-    subtitle = "Vyberte, co chcete zkontrolovat. Kontrola využívá všechny schopnosti jádra ClamAV podle zvolené úrovně ochrany."
+    title = tr('Kontrola počítače')
+    subtitle = tr('Vyberte, co chcete zkontrolovat. Kontrola využívá všechny schopnosti jádra ClamAV podle zvolené úrovně ochrany.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
@@ -316,17 +318,17 @@ class ScanPage(Page):
         g = QGridLayout()
         g.setSpacing(14)
         tiles = [
-            ("bolt", "Chytrá kontrola", "Stažené soubory, plocha, dokumenty, prohlížeče, e-mail, autostart a dočasné složky. Za pár minut.", "accent", lambda: self.win.quick_scan("smart")),
-            ("monitor", "Úplná kontrola", "Celý počítač včetně systému. Trvá déle – můžete u ní dál pracovat.", "accent2", lambda: self.win.quick_scan("full", self.root_cb.isChecked())),
-            ("folder", "Vlastní kontrola", "Vyberte konkrétní složku nebo disk.", "ok", self._custom),
-            ("usb", "Výměnná média", "Flash disky, SD karty a externí disky.", "warn", self._usb),
+            ("bolt", tr('Chytrá kontrola'), tr('Stažené soubory, plocha, dokumenty, prohlížeče, e-mail, autostart a dočasné složky. Za pár minut.'), "accent", lambda: self.win.quick_scan("smart")),
+            ("monitor", tr('Úplná kontrola'), tr('Celý počítač včetně systému. Trvá déle – můžete u ní dál pracovat.'), "accent2", lambda: self.win.quick_scan("full", self.root_cb.isChecked())),
+            ("folder", tr('Vlastní kontrola'), tr('Vyberte konkrétní složku nebo disk.'), "ok", self._custom),
+            ("usb", tr('Výměnná média'), tr('Flash disky, SD karty a externí disky.'), "warn", self._usb),
         ]
         for i, (ic, t, d, ck, fn) in enumerate(tiles):
             tile = Tile(ic, t, d, ck)
             tile.clicked.connect(fn)
             g.addWidget(tile, i // 2, i % 2)
         l.addLayout(g)
-        self.root_cb = QCheckBox("Úplnou kontrolu spustit s právy správce (zkontroluje i soubory jiných uživatelů a systému)")
+        self.root_cb = QCheckBox(tr('Úplnou kontrolu spustit s právy správce (zkontroluje i soubory jiných uživatelů a systému)'))
         self.root_cb.setChecked(self.core.c.get("use_root_for_full"))
         self.root_cb.toggled.connect(lambda v: self.core.c.set("use_root_for_full", v))
         l.addWidget(self.root_cb)
@@ -339,8 +341,8 @@ class ScanPage(Page):
     def _custom(self):
         from PyQt6.QtGui import QCursor
         m = QMenu(self)
-        m.addAction(icon("folder"), "Vybrat složku nebo disk…", self._custom_dir)
-        m.addAction(icon("file"), "Vybrat soubory…", self._custom_files)
+        m.addAction(icon("folder"), tr('Vybrat složku nebo disk…'), self._custom_dir)
+        m.addAction(icon("file"), tr('Vybrat soubory…'), self._custom_files)
         mounts = scanner.local_mounts()
         if mounts:
             m.addSeparator()
@@ -349,19 +351,19 @@ class ScanPage(Page):
         m.exec(QCursor.pos())
 
     def _custom_dir(self):
-        d = QFileDialog.getExistingDirectory(self, "Vyberte složku ke kontrole", HOME)
+        d = QFileDialog.getExistingDirectory(self, tr('Vyberte složku ke kontrole'), HOME)
         if d:
             self.win.quick_scan("custom", targets=[d])
 
     def _custom_files(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Vyberte soubory ke kontrole", HOME)
+        files, _ = QFileDialog.getOpenFileNames(self, tr('Vyberte soubory ke kontrole'), HOME)
         if files:
             self.win.quick_scan("file", targets=files)
 
     def _usb(self):
         m = sorted(set(system.removable_mounts()) | set(scanner.local_mounts()))
         if not m:
-            self.toast("Není připojené žádné výměnné médium.", "warn")
+            self.toast(tr('Není připojené žádné výměnné médium.'), "warn")
             return
         self.win.quick_scan("usb", targets=m)
 
@@ -377,7 +379,7 @@ class ScanPage(Page):
         top.addWidget(self.ring)
         col = QVBoxLayout()
         col.setSpacing(8)
-        self.r_title = label("Kontrola", "H2")
+        self.r_title = label(tr('Kontrola'), "H2")
         self.r_phase = label("", "Muted")
         col.addWidget(self.r_title)
         col.addWidget(self.r_phase)
@@ -386,8 +388,8 @@ class ScanPage(Page):
         sg.setHorizontalSpacing(30)
         sg.setVerticalSpacing(4)
         self.st = {}
-        for i, (k, t) in enumerate([("files", "Zkontrolováno"), ("threats", "Nalezené hrozby"),
-                                    ("speed", "Rychlost"), ("elapsed", "Uplynulo"), ("eta", "Zbývá"),
+        for i, (k, t) in enumerate([("files", tr('Zkontrolováno')), ("threats", tr('Nalezené hrozby')),
+                                    ("speed", tr('Rychlost')), ("elapsed", tr('Uplynulo')), ("eta", tr('Zbývá')),
                                     ("data", "Data")]):
             sg.addWidget(label(t, "Muted"), (i // 3) * 2, i % 3)
             v = label("—", "H2")
@@ -400,9 +402,9 @@ class ScanPage(Page):
         col.addWidget(self.r_file)
         col.addStretch()
         bl = QHBoxLayout()
-        self.b_pause = btn("Pozastavit", "pause", None, self._pause)
-        self.b_stop = btn("Zastavit", "stop", None, self._stop)
-        self.b_bg = btn("Pokračovat na pozadí", None, "Ghost", lambda: self.win.go("overview"))
+        self.b_pause = btn(tr('Pozastavit'), "pause", None, self._pause)
+        self.b_stop = btn(tr('Zastavit'), "stop", None, self._stop)
+        self.b_bg = btn(tr('Pokračovat na pozadí'), None, "Ghost", lambda: self.win.go("overview"))
         bl.addWidget(self.b_pause)
         bl.addWidget(self.b_stop)
         bl.addStretch()
@@ -411,7 +413,7 @@ class ScanPage(Page):
         top.addLayout(col, 1)
         card.lay.addLayout(top)
         l.addWidget(card)
-        self.live = table(["Nalezená hrozba", "Detekce"], 0)
+        self.live = table([tr('Nalezená hrozba'), tr('Detekce')], 0)
         self.live.setMinimumHeight(160)
         self.live.hide()
         l.addWidget(self.live)
@@ -423,16 +425,16 @@ class ScanPage(Page):
     def _started(self, kind):
         self.win.go("scan")
         self.stack.setCurrentIndex(1)
-        self.r_title.setText(scanner.SCAN_KINDS.get(kind, "Kontrola"))
-        self.r_phase.setText("Připravuji…")
+        self.r_title.setText(scanner.SCAN_KINDS.get(kind, tr('Kontrola')))
+        self.r_phase.setText(tr('Připravuji…'))
         self.ring.set_value(None)
-        self.ring.sub_text = "připravuji"
+        self.ring.sub_text = tr('připravuji')
         self.live.setRowCount(0)
         self.live.hide()
         for v in self.st.values():
             v.setText("—")
         self.st["threats"].setText("0")
-        self.b_pause.setText("Pozastavit")
+        self.b_pause.setText(tr('Pozastavit'))
         self.b_pause.setIcon(icon("pause", T["text"], 17))
         self.job_started = time.time()
         self.last_progress = (0, 0, 0, 0)
@@ -444,15 +446,15 @@ class ScanPage(Page):
 
     def _phase(self, ph, n, path):
         if ph == "collect":
-            self.r_phase.setText(f"Vyhledávám soubory… {n:,}".replace(",", " "))
-            self.ring.sub_text = f"{n:,} souborů".replace(",", " ")
+            self.r_phase.setText(tr('Vyhledávám soubory… {n:,}').format(n=n).replace(",", i18n.thousands()))
+            self.ring.sub_text = tr('{n:,} souborů').format(n=n).replace(",", i18n.thousands())
             self._set_file(path)
         elif ph == "loading":
-            self.r_phase.setText("Načítám virovou databázi (několik sekund)…")
-            self.ring.sub_text = "načítám databázi"
+            self.r_phase.setText(tr('Načítám virovou databázi (několik sekund)…'))
+            self.ring.sub_text = tr('načítám databázi')
         elif ph == "scan":
-            self.r_phase.setText("Kontroluji soubory přes rychlé jádro clamd…" if path == "clamd"
-                                 else "Kontroluji soubory…")
+            self.r_phase.setText(tr('Kontroluji soubory přes rychlé jádro clamd…') if path == "clamd"
+                                 else tr('Kontroluji soubory…'))
         self.win.overview.set_scanning(True, None, self.r_phase.text())
 
     def _progress(self, done, total, bd, bt, path, nthr):
@@ -460,8 +462,8 @@ class ScanPage(Page):
         frac = (bd / bt) if bt else (done / total if total else 0)
         frac = max(frac, done / total * 0.98 if total else 0) if bt else frac
         self.ring.set_value(frac)
-        self.ring.sub_text = f"{done:,} / {total:,}".replace(",", " ")
-        self.st["files"].setText(f"{done:,}".replace(",", " "))
+        self.ring.sub_text = f"{done:,} / {total:,}".replace(",", i18n.thousands())
+        self.st["files"].setText(f"{done:,}".replace(",", i18n.thousands()))
         self.st["data"].setText(human_size(bd))
         self._set_file(path)
         self.win.overview.set_scanning(True, frac * 100, f"{int(frac * 100)} %")
@@ -476,7 +478,7 @@ class ScanPage(Page):
         self.st["elapsed"].setText(_dur(el))
         done, total, bd, bt = self.last_progress
         if done and el > 2:
-            self.st["speed"].setText(f"{done / el:.0f} souborů/s · {human_size(bd / el)}/s")
+            self.st["speed"].setText(tr('{v0:.0f} souborů/s · {v1}/s').format(v0=done / el, v1=human_size(bd / el)))
             frac = bd / bt if bt else done / max(total, 1)
             if frac > 0.02:
                 self.st["eta"].setText(_dur(el / frac - el))
@@ -496,15 +498,15 @@ class ScanPage(Page):
             return
         if job.paused:
             job.resume()
-            self.b_pause.setText("Pozastavit")
+            self.b_pause.setText(tr('Pozastavit'))
             self.b_pause.setIcon(icon("pause", T["text"], 17))
             self.tick.start(500)
         else:
             job.pause()
-            self.b_pause.setText("Pokračovat")
+            self.b_pause.setText(tr('Pokračovat'))
             self.b_pause.setIcon(icon("play", T["text"], 17))
             self.tick.stop()
-            self.r_phase.setText("Pozastaveno")
+            self.r_phase.setText(tr('Pozastaveno'))
 
     def _stop(self):
         job = self.core.scan_thread.job if self.core.scan_thread else None
@@ -530,24 +532,24 @@ class ScanPage(Page):
         col.addWidget(self.res_sub)
         col.addStretch()
         top.addLayout(col, 1)
-        top.addWidget(btn("Hotovo", "check", "Primary", lambda: self.stack.setCurrentIndex(0)))
+        top.addWidget(btn(tr('Hotovo'), "check", "Primary", lambda: self.stack.setCurrentIndex(0)))
         card.lay.addLayout(top)
         l.addWidget(card)
         self.res_box = Card()
-        self.res_box.lay.addWidget(label("Nalezené hrozby", "H2"))
-        self.res_table = table(["Soubor", "Co to je", "Závažnost", "Stav"], 0)
+        self.res_box.lay.addWidget(label(tr('Nalezené hrozby'), "H2"))
+        self.res_table = table([tr('Soubor'), tr('Co to je'), tr('Závažnost'), tr('Stav')], 0)
         self.res_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.res_table.setMinimumHeight(260)
         self.res_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.res_table.customContextMenuRequested.connect(self._ctx)
         self.res_box.lay.addWidget(self.res_table)
         bl = QHBoxLayout()
-        bl.addWidget(btn("Do karantény", "box", "Primary", lambda: self._act("q")))
-        bl.addWidget(btn("Smazat", "trash", None, lambda: self._act("del")))
-        bl.addWidget(btn("Je to falešný poplach", "check", None, lambda: self._act("allow")))
-        bl.addWidget(btn("Ignorovat tento typ", "eye", None, lambda: self._act("ignore")))
+        bl.addWidget(btn(tr('Do karantény'), "box", "Primary", lambda: self._act("q")))
+        bl.addWidget(btn(tr('Smazat'), "trash", None, lambda: self._act("del")))
+        bl.addWidget(btn(tr('Je to falešný poplach'), "check", None, lambda: self._act("allow")))
+        bl.addWidget(btn(tr('Ignorovat tento typ'), "eye", None, lambda: self._act("ignore")))
         bl.addStretch()
-        bl.addWidget(btn("Otevřít složku", "folder", None, lambda: self._act("open")))
+        bl.addWidget(btn(tr('Otevřít složku'), "folder", None, lambda: self._act("open")))
         self.res_box.lay.addLayout(bl)
         l.addWidget(self.res_box)
         self.err_lbl = label("", "Muted", wrap=True)
@@ -563,32 +565,32 @@ class ScanPage(Page):
         self.stack.setCurrentIndex(2)
         n = len({p for p, _ in job.threats})
         dur = _dur((job.finished or time.time()) - (job.started or time.time()))
-        files = f"{job.files_done:,}".replace(",", " ")
+        files = f"{job.files_done:,}".replace(",", i18n.thousands())
         if job.status == "cancelled":
             self.res_icon.set_state("warn")
-            self.res_title.setText("Kontrola byla zastavena")
-            self.res_sub.setText(f"Stihli jsme zkontrolovat {files} souborů za {dur}.")
+            self.res_title.setText(tr('Kontrola byla zastavena'))
+            self.res_sub.setText(tr('Stihli jsme zkontrolovat {files} souborů za {dur}.').format(files=files, dur=dur))
         elif job.status == "error" and not job.files_done:
             self.res_icon.set_state("danger")
-            self.res_title.setText("Kontrolu se nepodařilo spustit")
+            self.res_title.setText(tr('Kontrolu se nepodařilo spustit'))
             self.res_sub.setText("\n".join(job.errors[:3]))
         elif job.files_total == 0:
             self.res_icon.set_state("warn")
-            self.res_title.setText("Nebylo co kontrolovat")
+            self.res_title.setText(tr('Nebylo co kontrolovat'))
             excl = [e for e in getattr(job, "excluded_used", []) if any(t == e or t.startswith(e + "/") for t in job.targets)]
-            self.res_sub.setText(("Vybrané místo je ve vyloučených složkách: " + ", ".join(excl) + " (Nastavení → Vyloučené složky).")
-                                 if excl else "Ve vybraném místě nejsou žádné soubory, nebo k nim nemáte přístup.")
+            self.res_sub.setText((tr('Vybrané místo je ve vyloučených složkách: ') + ", ".join(excl) + tr(' (Nastavení → Vyloučené složky).'))
+                                 if excl else tr('Ve vybraném místě nejsou žádné soubory, nebo k nim nemáte přístup.'))
         elif n:
             self.res_icon.set_state("danger")
-            self.res_title.setText(f"Nalezeno hrozeb: {n}")
+            self.res_title.setText(tr('Nalezeno hrozeb: {n}').format(n=n))
             act = self.core.c.get("detection_action")
-            self.res_sub.setText(f"Zkontrolováno {files} souborů za {dur}. " +
-                                 ("Hrozby jsou automaticky přesouvány do karantény." if act == "quarantine"
-                                  else "Vyberte, co s nimi udělat."))
+            self.res_sub.setText(tr('Zkontrolováno {files} souborů za {dur}. ').format(files=files, dur=dur) +
+                                 (tr('Hrozby jsou automaticky přesouvány do karantény.') if act == "quarantine"
+                                  else tr('Vyberte, co s nimi udělat.')))
         else:
             self.res_icon.set_state("ok")
-            self.res_title.setText("Žádné hrozby nenalezeny")
-            self.res_sub.setText(f"Zkontrolováno {files} souborů ({human_size(job.bytes_done)}) za {dur}.")
+            self.res_title.setText(tr('Žádné hrozby nenalezeny'))
+            self.res_sub.setText(tr('Zkontrolováno {files} souborů ({v0}) za {dur}.').format(files=files, v0=human_size(job.bytes_done), dur=dur))
         self.res_box.setVisible(bool(n))
         self.res_table.setRowCount(0)
         seen = set()
@@ -602,9 +604,9 @@ class ScanPage(Page):
             self.res_table.setItem(r, 1, item(clamav.describe_signature(s), tip=s))
             sl, sc = SEV_LABEL[clamav.severity(s)]
             self.res_table.setItem(r, 2, item(sl, color=sc))
-            self.res_table.setItem(r, 3, item("Čeká" if os.path.exists(p) else "Odstraněno"))
+            self.res_table.setItem(r, 3, item(tr('Čeká') if os.path.exists(p) else tr('Odstraněno')))
         err = [e for e in job.errors if "Access denied" in e or "Permission" in e]
-        self.err_lbl.setText(f"{len(err)} souborů nešlo otevřít kvůli oprávněním – pro jejich kontrolu spusťte úplnou kontrolu s právy správce."
+        self.err_lbl.setText(tr('{n} souborů nešlo otevřít kvůli oprávněním – pro jejich kontrolu spusťte úplnou kontrolu s právy správce.').format(n=len(err))
                              if err else "")
         self.win.notify_scan_done(job)
 
@@ -614,7 +616,7 @@ class ScanPage(Page):
         for r in range(self.res_table.rowCount()):
             p, _ = self.res_table.item(r, 0).data(Qt.ItemDataRole.UserRole)
             if p in ok:
-                self.res_table.setItem(r, 3, item("V karanténě", color="ok"))
+                self.res_table.setItem(r, 3, item(tr('V karanténě'), color="ok"))
 
     def _selected(self):
         rows = sorted({i.row() for i in self.res_table.selectedIndexes()})
@@ -624,13 +626,13 @@ class ScanPage(Page):
 
     def _ctx(self, pos):
         m = QMenu(self)
-        m.addAction(icon("box"), "Do karantény", lambda: self._act("q"))
-        m.addAction(icon("trash"), "Smazat", lambda: self._act("del"))
-        m.addAction(icon("check"), "Je to falešný poplach (povolit)", lambda: self._act("allow"))
-        m.addAction(icon("eye"), "Ignorovat tento typ detekce", lambda: self._act("ignore"))
+        m.addAction(icon("box"), tr('Do karantény'), lambda: self._act("q"))
+        m.addAction(icon("trash"), tr('Smazat'), lambda: self._act("del"))
+        m.addAction(icon("check"), tr('Je to falešný poplach (povolit)'), lambda: self._act("allow"))
+        m.addAction(icon("eye"), tr('Ignorovat tento typ detekce'), lambda: self._act("ignore"))
         m.addSeparator()
-        m.addAction(icon("folder"), "Otevřít složku", lambda: self._act("open"))
-        m.addAction(icon("send"), "Odeslat analytikům Cisco Talos", lambda: self._act("submit"))
+        m.addAction(icon("folder"), tr('Otevřít složku'), lambda: self._act("open"))
+        m.addAction(icon("send"), tr('Odeslat analytikům Cisco Talos'), lambda: self._act("submit"))
         m.exec(self.res_table.viewport().mapToGlobal(pos))
 
     def _act(self, what):
@@ -644,14 +646,14 @@ class ScanPage(Page):
             self.win.go("tools")
             self.win.tools.prefill_submit(sel[0][1][0], sel[0][1][1])
             return
-        if what == "del" and not confirm(self, "Trvale smazat soubory?",
-                                         f"Smazat {len(sel)} souborů? Tuto akci nelze vrátit.", "Smazat", True):
+        if what == "del" and not confirm(self, tr('Trvale smazat soubory?'),
+                                         tr('Smazat {n} souborů? Tuto akci nelze vrátit.').format(n=len(sel)), tr('Smazat'), True):
             return
         for r, (p, s) in sel:
             status = None
             if what == "q":
                 ok, msg = quarantine.quarantine(p, s, "scan")
-                status = ("V karanténě", "ok") if ok else (msg, "danger")
+                status = (tr('V karanténě'), "ok") if ok else (msg, "danger")
             elif what == "del":
                 try:
                     os.remove(p)
@@ -661,16 +663,16 @@ class ScanPage(Page):
                 except OSError:
                     ok = False
                 if ok:
-                    database.add_threat(p, s, "scan", "smazáno")
-                    database.log("threat", "warning", f"Smazáno: {os.path.basename(p)}", f"{p}\n{s}")
-                status = ("Smazáno", "ok") if ok else ("Nelze smazat", "danger")
+                    database.add_threat(p, s, "scan", tr('smazáno'))
+                    database.log("threat", "warning", tr('Smazáno: {v0}').format(v0=os.path.basename(p)), f"{p}\n{s}")
+                status = (tr('Smazáno'), "ok") if ok else (tr('Nelze smazat'), "danger")
             elif what == "allow":
                 if os.path.exists(p):
                     signatures.allow_file(p)
-                    status = ("Povoleno", "info")
+                    status = (tr('Povoleno'), "info")
             elif what == "ignore":
                 signatures.ignore_signature(s)
-                status = ("Detekce ignorována", "info")
+                status = (tr('Detekce ignorována'), "info")
             if status:
                 self.res_table.setItem(r, 3, item(status[0], color=status[1]))
                 self.core.resolve_pending(p)
@@ -696,8 +698,8 @@ def _dur(s):
 # =================================================================== AKTUALIZACE
 
 class UpdatePage(Page):
-    title = "Aktualizace"
-    subtitle = "Virová databáze ClamAV se aktualizuje automaticky několikrát denně. Nové hrozby tak poznáte do pár hodin od objevení."
+    title = tr('Aktualizace')
+    subtitle = tr('Virová databáze ClamAV se aktualizuje automaticky několikrát denně. Nové hrozby tak poznáte do pár hodin od objevení.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
@@ -714,20 +716,20 @@ class UpdatePage(Page):
         col.addWidget(self.db_title)
         col.addWidget(self.db_sub)
         hl.addLayout(col, 1)
-        hl.addWidget(btn("Aktualizovat nyní", "update", "Primary", self.win.update_db))
+        hl.addWidget(btn(tr('Aktualizovat nyní'), "update", "Primary", self.win.update_db))
         hero.lay.addLayout(hl)
         hero.lay.addWidget(hline())
         self.auto_t = Toggle()
         self.auto_t.toggled.connect(self._auto)
-        self.auto_row = SettingRow("Automatické aktualizace databáze",
-                                   "Služba freshclam kontroluje nové signatury 12× denně, i když je Strážce zavřený.",
+        self.auto_row = SettingRow(tr('Automatické aktualizace databáze'),
+                                   tr('Služba freshclam kontroluje nové signatury 12× denně, i když je Strážce zavřený.'),
                                    self.auto_t, "clock")
         hero.lay.addWidget(self.auto_row)
         self.lay.addWidget(hero)
 
         dbc = Card()
-        dbc.lay.addWidget(label("Načtené databáze signatur", "H3"))
-        self.db_table = table(["Databáze", "Verze", "Signatur", "Sestaveno"], 0)
+        dbc.lay.addWidget(label(tr('Načtené databáze signatur'), "H3"))
+        self.db_table = table([tr('Databáze'), tr('Verze'), tr('Signatur'), tr('Sestaveno')], 0)
         self.db_table.setMinimumHeight(170)
         dbc.lay.addWidget(self.db_table)
         self.db_dir = label("", "Muted")
@@ -735,7 +737,7 @@ class UpdatePage(Page):
         self.lay.addWidget(dbc)
 
         lg = Card()
-        lg.lay.addWidget(label("Poslední záznamy aktualizační služby", "H3"))
+        lg.lay.addWidget(label(tr('Poslední záznamy aktualizační služby'), "H3"))
         self.log_box = QPlainTextEdit()
         self.log_box.setObjectName("Console")
         self.log_box.setReadOnly(True)
@@ -750,39 +752,39 @@ class UpdatePage(Page):
         al.addWidget(ic)
         c2 = QVBoxLayout()
         c2.addWidget(label(f"{APP_NAME} {VERSION}", "H3"))
-        self.app_lbl = label("Jádro ClamAV: —", "Muted")
+        self.app_lbl = label(tr('Jádro ClamAV: —'), "Muted")
         c2.addWidget(self.app_lbl)
         al.addLayout(c2, 1)
-        self.app_btn = btn("Zkontrolovat aktualizace programu", "external", None, self._check_app)
+        self.app_btn = btn(tr('Zkontrolovat aktualizace programu'), "external", None, self._check_app)
         al.addWidget(self.app_btn)
         app.lay.addLayout(al)
         t = Toggle(core.c.get("check_app_updates"))
         t.toggled.connect(lambda v: core.c.set("check_app_updates", v))
-        app.lay.addWidget(SettingRow("Hlídat nové verze Strážce", "Při spuštění zkontroluje GitHub a nabídne instalaci jedním klikem.", t))
+        app.lay.addWidget(SettingRow(tr('Hlídat nové verze Strážce'), tr('Při spuštění zkontroluje GitHub a nabídne instalaci jedním klikem.'), t))
         self.lay.addWidget(app)
         self.lay.addStretch()
 
     def _auto(self, on):
         if not self.core.status or not self.core.status["freshclam"]["unit"]:
-            self.toast("Služba freshclam není nainstalována – nainstalujte ClamAV.", "warn")
+            self.toast(tr('Služba freshclam není nainstalována – nainstalujte ClamAV.'), "warn")
             self.auto_t.setCheckedSilently(False)
             return
         ok, msg = system.run_helper(["freshclam-enable" if on else "freshclam-disable"])
         if not ok:
             self.auto_t.setCheckedSilently(not on)
-            self.toast("Nepodařilo se změnit nastavení: " + msg[-200:], "danger")
+            self.toast(tr('Nepodařilo se změnit nastavení: ') + msg[-200:], "danger")
         else:
-            self.toast("Automatické aktualizace " + ("zapnuty." if on else "vypnuty."), "ok" if on else "warn")
+            self.toast(tr('Automatické aktualizace zapnuty.') if on else tr('Automatické aktualizace vypnuty.'), "ok" if on else "warn")
         self.core.refresh()
 
     def on_status(self, st):
         age = st["db_age"]
         if age is None:
-            col, t, s = T["danger"], "Virová databáze chybí", "Bez databáze nelze rozpoznat žádné hrozby. Klikněte na Aktualizovat nyní."
+            col, t, s = T["danger"], tr('Virová databáze chybí'), tr('Bez databáze nelze rozpoznat žádné hrozby. Klikněte na Aktualizovat nyní.')
         elif age > self.core.c.get("db_warn_days"):
-            col, t, s = T["warn"], "Databáze je zastaralá", f"Poslední aktualizace {human_ago(st['db']['newest_ts'])}."
+            col, t, s = T["warn"], tr('Databáze je zastaralá'), tr('Poslední aktualizace {v0}.').format(v0=human_ago(st['db']['newest_ts']))
         else:
-            col, t, s = T["ok"], "Databáze je aktuální", f"Poslední aktualizace {human_ago(st['db']['newest_ts'])} · celkem {st['db']['total']:,} signatur".replace(",", " ")
+            col, t, s = T["ok"], tr('Databáze je aktuální'), tr('Poslední aktualizace {v0} · celkem {total:,} signatur').format(v0=human_ago(st['db']['newest_ts']), total=st['db']['total']).replace(",", i18n.thousands())
         self.db_icon.setPixmap(pixmap("database", col, 34))
         c = qc(col, 40)
         self.db_icon.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},40);border-radius:16px;")
@@ -797,33 +799,33 @@ class UpdatePage(Page):
             self.db_table.insertRow(r)
             self.db_table.setItem(r, 0, item(i["label"], tip=i["file"]))
             self.db_table.setItem(r, 1, item(i["version"] or "—"))
-            self.db_table.setItem(r, 2, item(f"{i['signatures']:,}".replace(",", " ")))
-            self.db_table.setItem(r, 3, item(time.strftime("%d. %m. %Y %H:%M", time.localtime(i["ts"]))))
-        self.db_dir.setText(f"Složka databáze: {st['db']['dir']}")
-        self.app_lbl.setText(f"Jádro ClamAV: {st['engine'] or 'nenainstalováno'} · služba clamd: "
-                             + ("běží" if st["clamd"]["alive"] else "neběží"))
+            self.db_table.setItem(r, 2, item(f"{i['signatures']:,}".replace(",", i18n.thousands())))
+            self.db_table.setItem(r, 3, item(time.strftime(tr('%d. %m. %Y %H:%M'), time.localtime(i["ts"]))))
+        self.db_dir.setText(tr('Složka databáze: {dir}').format(dir=st['db']['dir']))
+        self.app_lbl.setText(tr('Jádro ClamAV: {v0} · služba clamd: ').format(v0=st['engine'] or tr('nenainstalováno'))
+                             + (tr('běží') if st["clamd"]["alive"] else tr('neběží')))
         run_async(updater.freshclam_last_log, 12,
                   on_done=lambda ls: self.log_box.setPlainText("\n".join(updater.parse_freshclam_line(l) for l in ls)))
 
     def _check_app(self):
         self.app_btn.setEnabled(False)
-        self.app_btn.setText("Kontroluji…")
+        self.app_btn.setText(tr('Kontroluji…'))
 
         def done(info_):
             self.app_btn.setEnabled(True)
-            self.app_btn.setText("Zkontrolovat aktualizace programu")
+            self.app_btn.setText(tr('Zkontrolovat aktualizace programu'))
             if info_:
                 self.win.offer_app_update(info_)
             else:
-                self.toast(f"Máte nejnovější verzi {VERSION}.", "ok")
+                self.toast(tr('Máte nejnovější verzi {VERSION}.').format(VERSION=VERSION), "ok")
         run_async(updater.check_app_update, on_done=done)
 
 
 # =================================================================== OCHRANA
 
 class ProtectionPage(Page):
-    title = "Ochrana"
-    subtitle = "Strážce hlídá soubory ve chvíli, kdy se objeví – ještě než je stihnete otevřít."
+    title = tr('Ochrana')
+    subtitle = tr('Strážce hlídá soubory ve chvíli, kdy se objeví – ještě než je stihnete otevřít.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
@@ -832,37 +834,37 @@ class ProtectionPage(Page):
         rt = Card()
         self.rt_t = Toggle(c.get("realtime_enabled"))
         self.rt_t.toggled.connect(self._rt)
-        self.rt_row = SettingRow("Ochrana v reálném čase", "", self.rt_t, "shield")
+        self.rt_row = SettingRow(tr('Ochrana v reálném čase'), "", self.rt_t, "shield")
         rt.lay.addWidget(self.rt_row)
         pr = QHBoxLayout()
-        pb = btn("Pozastavit ochranu", "pause")
+        pb = btn(tr('Pozastavit ochranu'), "pause")
         m = QMenu(pb)
         m.addAction("Na 10 minut", lambda: core.pause_protection(10))
         m.addAction("Na 1 hodinu", lambda: core.pause_protection(60))
         m.addAction("Na 4 hodiny", lambda: core.pause_protection(240))
-        m.addAction("Do restartu", lambda: core.pause_protection(0))
+        m.addAction(tr('Do restartu'), lambda: core.pause_protection(0))
         pb.setMenu(m)
         pr.addWidget(pb)
-        pr.addWidget(btn("Obnovit", "play", None, core.resume_protection))
+        pr.addWidget(btn(tr('Obnovit'), "play", None, core.resume_protection))
         pr.addStretch()
         rt.lay.addLayout(pr)
         rt.lay.addWidget(hline())
-        rt.lay.addWidget(label("Sledované složky", "H3"))
+        rt.lay.addWidget(label(tr('Sledované složky'), "H3"))
         self.paths = QListWidget()
         self.paths.setMaximumHeight(150)
         rt.lay.addWidget(self.paths)
         bl = QHBoxLayout()
-        bl.addWidget(btn("Přidat složku", "plus", None, self._add_path))
-        bl.addWidget(btn("Odebrat", "minus", None, self._rm_path))
-        bl.addWidget(btn("Celá domovská složka", "home", None, self._add_home))
+        bl.addWidget(btn(tr('Přidat složku'), "plus", None, self._add_path))
+        bl.addWidget(btn(tr('Odebrat'), "minus", None, self._rm_path))
+        bl.addWidget(btn(tr('Celá domovská složka'), "home", None, self._add_home))
         bl.addStretch()
         rt.lay.addLayout(bl)
         self.lay.addWidget(rt)
 
         # clamd
         cd = Card()
-        self.clamd_btn = btn("Nastavit automaticky", "wrench", "Primary", lambda: win.fix("clamd"))
-        self.clamd_row = SettingRow("Služba clamd (rychlé jádro)", "", self.clamd_btn, "cpu")
+        self.clamd_btn = btn(tr('Nastavit automaticky'), "wrench", "Primary", lambda: win.fix("clamd"))
+        self.clamd_row = SettingRow(tr('Služba clamd (rychlé jádro)'), "", self.clamd_btn, "cpu")
         cd.lay.addWidget(self.clamd_row)
         self.lay.addWidget(cd)
 
@@ -871,9 +873,8 @@ class ProtectionPage(Page):
         self.eco_t = Toggle(c.get("eco_mode"))
         self.eco_t.toggled.connect(self._eco)
         self.eco_row = SettingRow(
-            "Úsporný režim paměti",
-            "Vypne službu clamd a ušetří přes 1 GB RAM. Ochrana v reálném čase pak kontroluje soubory v dávkách "
-            "(se zpožděním několika sekund) a každá kontrola začíná načtením databáze (20–40 s). Vhodné pro slabší počítače.",
+            tr('Úsporný režim paměti'),
+            tr('Vypne službu clamd a ušetří přes 1 GB RAM. Ochrana v reálném čase pak kontroluje soubory v dávkách (se zpožděním několika sekund) a každá kontrola začíná načtením databáze (20–40 s). Vhodné pro slabší počítače.'),
             self.eco_t, "cpu")
         ec.lay.addWidget(self.eco_row)
         self.lay.addWidget(ec)
@@ -883,43 +884,42 @@ class ProtectionPage(Page):
         self.oa_t = Toggle()
         self.oa_t.toggled.connect(self._oa)
         oa.lay.addWidget(SettingRow(
-            "Systémová ochrana při přístupu (clamonacc)",
-            "Blokuje otevření infikovaného souboru ještě před jeho spuštěním – pro všechny programy a uživatele. "
-            "Využívá jádro Linuxu (fanotify). Doporučeno pro pokročilé, vyžaduje službu clamd.",
+            tr('Systémová ochrana při přístupu (clamonacc)'),
+            tr('Blokuje otevření infikovaného souboru ještě před jeho spuštěním – pro všechny programy a uživatele. Využívá jádro Linuxu (fanotify). Doporučeno pro pokročilé, vyžaduje službu clamd.'),
             self.oa_t, "lock"))
         self.lay.addWidget(oa)
 
         # USB
         us = Card()
         self.usb_cb = QComboBox()
-        for k, t in (("ask", "Zeptat se"), ("scan", "Zkontrolovat automaticky"), ("off", "Nic nedělat")):
+        for k, t in (("ask", tr('Zeptat se')), ("scan", tr('Zkontrolovat automaticky')), ("off", tr('Nic nedělat'))):
             self.usb_cb.addItem(t, k)
         self.usb_cb.setCurrentIndex(max(0, self.usb_cb.findData(c.get("usb_autoscan"))))
         self.usb_cb.currentIndexChanged.connect(lambda: c.set("usb_autoscan", self.usb_cb.currentData()))
-        us.lay.addWidget(SettingRow("Po připojení flashky nebo disku", "Výměnná média jsou častým zdrojem nákazy.", self.usb_cb, "usb"))
+        us.lay.addWidget(SettingRow(tr('Po připojení flashky nebo disku'), tr('Výměnná média jsou častým zdrojem nákazy.'), self.usb_cb, "usb"))
         self.lay.addWidget(us)
 
         # plánovač
         sc = Card()
-        sc.lay.addWidget(SettingRow("Plánovaná kontrola", "Běží na pozadí přes systemd, i když je okno zavřené. Zmeškaný termín se dožene.", None, "clock"))
+        sc.lay.addWidget(SettingRow(tr('Plánovaná kontrola'), tr('Běží na pozadí přes systemd, i když je okno zavřené. Zmeškaný termín se dožene.'), None, "clock"))
         g = QHBoxLayout()
         self.s_mode = QComboBox()
-        for k, t in (("off", "Vypnuto"), ("daily", "Denně"), ("weekly", "Týdně")):
+        for k, t in (("off", tr('Vypnuto')), ("daily", tr('Denně')), ("weekly", tr('Týdně'))):
             self.s_mode.addItem(t, k)
         self.s_day = QComboBox()
-        for i, d in enumerate(["pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle"], 1):
+        for i, d in enumerate([tr('pondělí'), tr('úterý'), tr('středa'), tr('čtvrtek'), tr('pátek'), tr('sobota'), tr('neděle')], 1):
             self.s_day.addItem(d, i)
         self.s_time = QTimeEdit()
         self.s_time.setDisplayFormat("HH:mm")
         self.s_type = QComboBox()
-        self.s_type.addItem("Chytrá kontrola", "smart")
-        self.s_type.addItem("Úplná kontrola", "full")
+        self.s_type.addItem(tr('Chytrá kontrola'), "smart")
+        self.s_type.addItem(tr('Úplná kontrola'), "full")
         self.s_mode.setCurrentIndex(max(0, self.s_mode.findData(c.get("schedule"))))
         self.s_day.setCurrentIndex(max(0, self.s_day.findData(c.get("schedule_day"))))
         hh, mm = (c.get("schedule_time") or "12:30").split(":")
         self.s_time.setTime(QTime(int(hh), int(mm)))
         self.s_type.setCurrentIndex(max(0, self.s_type.findData(c.get("schedule_type"))))
-        for w_, lbl in ((self.s_mode, "Jak často"), (self.s_day, "Den"), (self.s_time, "Čas"), (self.s_type, "Typ")):
+        for w_, lbl in ((self.s_mode, tr('Jak často')), (self.s_day, tr('Den')), (self.s_time, tr('Čas')), (self.s_type, tr('Typ'))):
             v = QVBoxLayout()
             v.addWidget(label(lbl, "Muted"))
             v.addWidget(w_)
@@ -927,7 +927,7 @@ class ProtectionPage(Page):
         g.addStretch()
         sv = QVBoxLayout()
         sv.addWidget(QLabel(" "))
-        sv.addWidget(btn("Uložit plán", "check", "Primary", self._save_schedule))
+        sv.addWidget(btn(tr('Uložit plán'), "check", "Primary", self._save_schedule))
         g.addLayout(sv)
         sc.lay.addLayout(g)
         self.next_lbl = label("", "Muted")
@@ -952,7 +952,7 @@ class ProtectionPage(Page):
         c.set("schedule_time", self.s_time.time().toString("HH:mm"), False)
         c.set("schedule_type", self.s_type.currentData())
         ok = system.set_schedule(c.get("schedule"), c.get("schedule_time"), c.get("schedule_day"), c.get("schedule_type"))
-        self.toast("Plán kontrol uložen." if ok else "Plán se nepodařilo nastavit (systemd --user).", "ok" if ok else "danger")
+        self.toast(tr('Plán kontrol uložen.') if ok else tr('Plán se nepodařilo nastavit (systemd --user).'), "ok" if ok else "danger")
         self.core.refresh()
 
     def _fill_paths(self):
@@ -961,7 +961,7 @@ class ProtectionPage(Page):
             it = QListWidgetItem(icon("folder", T["muted"], 18), p)
             if not os.path.isdir(p):
                 it.setForeground(qc("muted"))
-                it.setToolTip("Složka neexistuje")
+                it.setToolTip(tr('Složka neexistuje'))
             self.paths.addItem(it)
 
     def _save_paths(self, paths):
@@ -970,14 +970,14 @@ class ProtectionPage(Page):
         self.core.start_realtime()
 
     def _add_path(self):
-        d = QFileDialog.getExistingDirectory(self, "Sledovat složku", HOME)
+        d = QFileDialog.getExistingDirectory(self, tr('Sledovat složku'), HOME)
         if d and d not in self.core.c.get("realtime_paths"):
             self._save_paths(self.core.c.get("realtime_paths") + [d])
 
     def _add_home(self):
         if HOME not in self.core.c.get("realtime_paths"):
             self._save_paths([p for p in self.core.c.get("realtime_paths") if not p.startswith(HOME + "/")] + [HOME])
-            self.toast("Sleduje se celá domovská složka (kromě mezipaměti).", "ok")
+            self.toast(tr('Sleduje se celá domovská složka (kromě mezipaměti).'), "ok")
 
     def _rm_path(self):
         it = self.paths.currentItem()
@@ -994,50 +994,49 @@ class ProtectionPage(Page):
     def _rt_desc(self):
         m = self.core.rt_mode
         if not self.core.c.get("realtime_enabled"):
-            d = "Vypnuto – nově stažené soubory se nekontrolují."
+            d = tr('Vypnuto – nově stažené soubory se nekontrolují.')
         elif self.core.paused_until:
-            d = "Pozastaveno do " + time.strftime("%H:%M", time.localtime(self.core.paused_until))
+            d = tr('Pozastaveno do {t}').format(t=time.strftime("%H:%M", time.localtime(self.core.paused_until)))
         elif m == "clamd":
-            d = f"Aktivní · zkontrolováno {self.core.guard.scanned} souborů, zablokováno {self.core.guard.detected}"
+            d = tr('Aktivní · zkontrolováno {scanned} souborů, zablokováno {detected}').format(scanned=self.core.guard.scanned, detected=self.core.guard.detected)
         elif m == "limited" and self.core.c.get("eco_mode"):
-            d = f"Aktivní v úsporném režimu · soubory se kontrolují v dávkách · zkontrolováno {self.core.guard.scanned}, zablokováno {self.core.guard.detected}"
+            d = tr('Aktivní v úsporném režimu · soubory se kontrolují v dávkách · zkontrolováno {scanned}, zablokováno {detected}').format(scanned=self.core.guard.scanned, detected=self.core.guard.detected)
         elif m == "limited":
-            d = "Omezený režim – bez služby clamd se soubory kontrolují v dávkách a pomaleji."
+            d = tr('Omezený režim – bez služby clamd se soubory kontrolují v dávkách a pomaleji.')
         else:
             d = self.core.rt_text
         self.rt_row.desc.setText(d)
         self.rt_row.desc.show()
 
     def _eco(self, on):
-        if on and not confirm(self, "Zapnout úsporný režim?",
-                              "Služba clamd se vypne a uvolní přes 1 GB paměti.<br>Ochrana zůstane zapnutá, jen bude "
-                              "pomalejší. Systémová ochrana při přístupu se vypne.", "Zapnout"):
+        if on and not confirm(self, tr('Zapnout úsporný režim?'),
+                              tr('Služba clamd se vypne a uvolní přes 1 GB paměti.<br>Ochrana zůstane zapnutá, jen bude pomalejší. Systémová ochrana při přístupu se vypne.'), tr('Zapnout')):
             self.eco_t.setCheckedSilently(False)
             return
         self.eco_t.setEnabled(False)
-        self.eco_row.desc.setText("Přepínám… (" + ("vypínám clamd" if on else "spouštím clamd a načítám databázi") + ")")
+        self.eco_row.desc.setText(tr('Přepínám… (') + (tr('vypínám clamd') if on else tr('spouštím clamd a načítám databázi')) + ")")
 
         def done(ok, msg):
             self.eco_t.setEnabled(True)
             if not ok:
                 self.eco_t.setCheckedSilently(not on)
-                self.toast("Nepodařilo se přepnout: " + msg[-150:], "danger")
+                self.toast(tr('Nepodařilo se přepnout: ') + msg[-150:], "danger")
             else:
-                self.toast("Úsporný režim zapnut." if on else "Úsporný režim vypnut – clamd běží.", "ok")
+                self.toast(tr('Úsporný režim zapnut.') if on else tr('Úsporný režim vypnut – clamd běží.'), "ok")
         self.core.set_eco(on, done)
 
     def _oa(self, on):
         if on:
             if not (self.core.status and self.core.status["clamd"]["alive"]):
-                self.toast("Nejprve nastavte službu clamd.", "warn")
+                self.toast(tr('Nejprve nastavte službu clamd.'), "warn")
                 self.oa_t.setCheckedSilently(False)
                 return
-            dlg = HelperDialog(self, "Zapínám systémovou ochranu", ["onaccess-enable"] + [
+            dlg = HelperDialog(self, tr('Zapínám systémovou ochranu'), ["onaccess-enable"] + [
                 p for p in self.core.c.get("realtime_paths") if os.path.isdir(p)],
-                success_text="Systémová ochrana zapnuta")
+                success_text=tr('Systémová ochrana zapnuta'))
         else:
-            dlg = HelperDialog(self, "Vypínám systémovou ochranu", ["onaccess-disable"],
-                               success_text="Systémová ochrana vypnuta")
+            dlg = HelperDialog(self, tr('Vypínám systémovou ochranu'), ["onaccess-disable"],
+                               success_text=tr('Systémová ochrana vypnuta'))
         dlg.exec()
         if not dlg.ok:
             self.oa_t.setCheckedSilently(not on)
@@ -1052,34 +1051,32 @@ class ProtectionPage(Page):
         self.eco_t.setCheckedSilently(eco)
         self.oa_t.setEnabled(not eco)
         self.clamd_btn.setEnabled(not eco)
-        mem = f" · paměť {human_size(st['clamd_mem'])}" if st.get("clamd_mem") else ""
+        mem = tr(' · paměť {v0}').format(v0=human_size(st['clamd_mem'])) if st.get("clamd_mem") else ""
         if eco:
             self.clamd_row.desc.show()
-            self.clamd_row.desc.setText("Vypnuto úsporným režimem – kontroly používají clamscan.")
-            self.clamd_btn.setText("Nastavit automaticky")
+            self.clamd_row.desc.setText(tr('Vypnuto úsporným režimem – kontroly používají clamscan.'))
+            self.clamd_btn.setText(tr('Nastavit automaticky'))
         elif cd["alive"]:
             self.clamd_row.desc.show()
-            self.clamd_row.desc.setText(f"Běží ({cd['unit'] or 'clamd'}){mem} – databáze je jednou v paměti, "
-                                        "kontroly i ochrana ji sdílejí a začínají okamžitě."
-                                        + ("" if st.get("clamd_synced") else " Nastavení ochrany ještě nebylo předáno."))
-            self.clamd_btn.setText("Znovu nastavit")
+            self.clamd_row.desc.setText(tr('Běží ({v0}){mem} – databáze je jednou v paměti, kontroly i ochrana ji sdílejí a začínají okamžitě.').format(v0=cd['unit'] or 'clamd', mem=mem)
+                                        + ("" if st.get("clamd_synced") else tr(' Nastavení ochrany ještě nebylo předáno.')))
+            self.clamd_btn.setText(tr('Znovu nastavit'))
             self.clamd_btn.setObjectName("")
         else:
             self.clamd_row.desc.show()
-            self.clamd_row.desc.setText("Neběží. Bez ní je ochrana v reálném čase pomalejší. Strážce ji nastaví za vás "
-                                        "(instalace, konfigurace, SELinux, spuštění).")
-            self.clamd_btn.setText("Nastavit automaticky")
+            self.clamd_row.desc.setText(tr('Neběží. Bez ní je ochrana v reálném čase pomalejší. Strážce ji nastaví za vás (instalace, konfigurace, SELinux, spuštění).'))
+            self.clamd_btn.setText(tr('Nastavit automaticky'))
             self.clamd_btn.setObjectName("Primary")
         self.clamd_btn.style().unpolish(self.clamd_btn)
         self.clamd_btn.style().polish(self.clamd_btn)
-        self.next_lbl.setText(f"Příští kontrola: {st['next_scheduled']}" if st["next_scheduled"] else "Plánovaná kontrola není aktivní.")
+        self.next_lbl.setText(tr('Příští kontrola: {next_scheduled}').format(next_scheduled=st['next_scheduled']) if st["next_scheduled"] else tr('Plánovaná kontrola není aktivní.'))
 
 
 # =================================================================== KARANTÉNA
 
 class QuarantinePage(Page):
-    title = "Karanténa"
-    subtitle = "Soubory v karanténě jsou zašifrované a nemohou nic provést. Můžete je obnovit, odeslat k analýze nebo trvale smazat."
+    title = tr('Karanténa')
+    subtitle = tr('Soubory v karanténě jsou zašifrované a nemohou nic provést. Můžete je obnovit, odeslat k analýze nebo trvale smazat.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
@@ -1088,20 +1085,20 @@ class QuarantinePage(Page):
         self.sum_lbl = label("", "H3")
         top.addWidget(self.sum_lbl)
         top.addStretch()
-        top.addWidget(btn("Smazat vše", "trash", None, self._del_all))
+        top.addWidget(btn(tr('Smazat vše'), "trash", None, self._del_all))
         card.lay.addLayout(top)
-        self.t = table(["Soubor", "Detekce", "Původní umístění", "Datum", "Velikost"], 2)
+        self.t = table([tr('Soubor'), tr('Detekce'), tr('Původní umístění'), tr('Datum'), tr('Velikost')], 2)
         self.t.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.t.setMinimumHeight(380)
         self.t.doubleClicked.connect(lambda: self._detail())
         card.lay.addWidget(self.t)
         bl = QHBoxLayout()
-        bl.addWidget(btn("Obnovit", "restore", None, lambda: self._restore(False)))
-        bl.addWidget(btn("Obnovit a povolit", "check", None, lambda: self._restore(True)))
-        bl.addWidget(btn("Obnovit jinam…", "folder", None, self._restore_to))
-        bl.addWidget(btn("Odeslat k analýze", "send", None, self._submit))
+        bl.addWidget(btn(tr('Obnovit'), "restore", None, lambda: self._restore(False)))
+        bl.addWidget(btn(tr('Obnovit a povolit'), "check", None, lambda: self._restore(True)))
+        bl.addWidget(btn(tr('Obnovit jinam…'), "folder", None, self._restore_to))
+        bl.addWidget(btn(tr('Odeslat k analýze'), "send", None, self._submit))
         bl.addStretch()
-        bl.addWidget(btn("Smazat", "trash", "Danger", self._delete))
+        bl.addWidget(btn(tr('Smazat'), "trash", "Danger", self._delete))
         card.lay.addLayout(bl)
         self.lay.addWidget(card)
         self.empty = Card(pad=40)
@@ -1109,7 +1106,7 @@ class QuarantinePage(Page):
         ic.setPixmap(pixmap("box", T["muted"], 48))
         ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.lay.addWidget(ic)
-        e = label("Karanténa je prázdná", "H2")
+        e = label(tr('Karanténa je prázdná'), "H2")
         e.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.lay.addWidget(e)
         self.lay.addWidget(self.empty)
@@ -1132,7 +1129,7 @@ class QuarantinePage(Page):
             self.t.setItem(r, 1, item(clamav.describe_signature(m["signature"]), tip=m["signature"],
                                       color=SEV_LABEL[sev][1]))
             self.t.setItem(r, 2, item(os.path.dirname(m["path"])))
-            self.t.setItem(r, 3, item(time.strftime("%d. %m. %Y %H:%M", time.localtime(m["ts"]))))
+            self.t.setItem(r, 3, item(time.strftime(tr('%d. %m. %Y %H:%M'), time.localtime(m["ts"]))))
             self.t.setItem(r, 4, item(human_size(m["size"])))
         self.win.set_badge("quarantine", len(items))
 
@@ -1145,17 +1142,15 @@ class QuarantinePage(Page):
         if not ids:
             return
         m = quarantine.get(ids[0])
-        info(self, m["name"], f"Detekce: {m['signature']}<br>{clamav.describe_signature(m['signature'])}<br><br>"
-                              f"Původně: {m['path']}<br>SHA-256: <small>{m['sha256']}</small><br>"
-                              f"Zdroj: {m['source']}")
+        info(self, m["name"], tr('Detekce: {signature}<br>{v0}<br><br>Původně: {path}<br>SHA-256: <small>{sha256}</small><br>Zdroj: {source}').format(signature=m['signature'], v0=clamav.describe_signature(m['signature']), path=m['path'], sha256=m['sha256'], source=m['source']))
 
     def _restore(self, allow):
         ids = self._ids()
         if not ids:
             return
-        if not confirm(self, "Obnovit soubory?", "Obnovujte jen soubory, kterým opravdu věříte."
-                       + (" Soubory budou zároveň přidány mezi povolené, takže už nebudou hlášeny." if allow else ""),
-                       "Obnovit", not allow):
+        if not confirm(self, tr('Obnovit soubory?'), tr('Obnovujte jen soubory, kterým opravdu věříte.')
+                       + (tr(' Soubory budou zároveň přidány mezi povolené, takže už nebudou hlášeny.') if allow else ""),
+                       tr('Obnovit'), not allow):
             return
         for qid in ids:
             m = quarantine.get(qid)
@@ -1173,7 +1168,7 @@ class QuarantinePage(Page):
         ids = self._ids()
         if not ids:
             return
-        d = QFileDialog.getExistingDirectory(self, "Obnovit do složky", HOME)
+        d = QFileDialog.getExistingDirectory(self, tr('Obnovit do složky'), HOME)
         if not d:
             return
         for qid in ids:
@@ -1193,14 +1188,14 @@ class QuarantinePage(Page):
 
     def _delete(self):
         ids = self._ids()
-        if ids and confirm(self, "Trvale smazat?", f"Smazat {len(ids)} položek z karantény? Nelze vrátit.", "Smazat", True):
+        if ids and confirm(self, tr('Trvale smazat?'), tr('Smazat {n} položek z karantény? Nelze vrátit.').format(n=len(ids)), tr('Smazat'), True):
             for qid in ids:
                 quarantine.delete(qid)
             self.reload()
             self.core.refresh()
 
     def _del_all(self):
-        if quarantine.items() and confirm(self, "Vyprázdnit karanténu?", "Všechny soubory budou trvale smazány.", "Smazat vše", True):
+        if quarantine.items() and confirm(self, tr('Vyprázdnit karanténu?'), tr('Všechny soubory budou trvale smazány.'), tr('Smazat vše'), True):
             for m in quarantine.items():
                 quarantine.delete(m["id"])
             self.reload()
@@ -1210,17 +1205,17 @@ class QuarantinePage(Page):
 # =================================================================== NÁSTROJE
 
 class ToolsPage(Page):
-    title = "Nástroje"
-    subtitle = "Pokročilé funkce ClamAV v jednoduché podobě."
+    title = tr('Nástroje')
+    subtitle = tr('Pokročilé funkce ClamAV v jednoduché podobě.')
 
     def __init__(self, core, win):
         super().__init__(core, win)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._test_tab(), icon("flask", T["muted"], 16), "Test ochrany")
-        self.tabs.addTab(self._except_tab(), icon("check", T["muted"], 16), "Výjimky")
-        self.tabs.addTab(self._custom_tab(), icon("database", T["muted"], 16), "Vlastní detekce")
-        self.tabs.addTab(self._submit_tab(), icon("send", T["muted"], 16), "Odeslat vzorek")
-        self.tabs.addTab(self._diag_tab(), icon("cpu", T["muted"], 16), "Diagnostika")
+        self.tabs.addTab(self._test_tab(), icon("flask", T["muted"], 16), tr('Test ochrany'))
+        self.tabs.addTab(self._except_tab(), icon("check", T["muted"], 16), tr('Výjimky'))
+        self.tabs.addTab(self._custom_tab(), icon("database", T["muted"], 16), tr('Vlastní detekce'))
+        self.tabs.addTab(self._submit_tab(), icon("send", T["muted"], 16), tr('Odeslat vzorek'))
+        self.tabs.addTab(self._diag_tab(), icon("cpu", T["muted"], 16), tr('Diagnostika'))
         self.lay.addWidget(self.tabs, 1)
         self.submit_qid = None
         self.rt_wait = None
@@ -1233,12 +1228,11 @@ class ToolsPage(Page):
         l.setContentsMargins(0, 16, 0, 0)
         l.setSpacing(14)
         c = Card()
-        c.lay.addWidget(label("Ověřte, že ochrana opravdu funguje", "H2"))
-        c.lay.addWidget(label("Test používá mezinárodní testovací soubor EICAR. Je zcela neškodný – jen ho všechny "
-                              "antiviry záměrně rozpoznávají jako hrozbu.", "Muted", wrap=True))
+        c.lay.addWidget(label(tr('Ověřte, že ochrana opravdu funguje'), "H2"))
+        c.lay.addWidget(label(tr('Test používá mezinárodní testovací soubor EICAR. Je zcela neškodný – jen ho všechny antiviry záměrně rozpoznávají jako hrozbu.'), "Muted", wrap=True))
         row = QHBoxLayout()
-        row.addWidget(btn("Otestovat kontrolu souborů", "scan", "Primary", self._test_scan))
-        row.addWidget(btn("Otestovat ochranu v reálném čase", "shield", None, self._test_rt))
+        row.addWidget(btn(tr('Otestovat kontrolu souborů'), "scan", "Primary", self._test_scan))
+        row.addWidget(btn(tr('Otestovat ochranu v reálném čase'), "shield", None, self._test_rt))
         row.addStretch()
         c.lay.addLayout(row)
         self.test_out = label("", "H3", wrap=True)
@@ -1248,7 +1242,7 @@ class ToolsPage(Page):
         return w
 
     def _test_scan(self):
-        self.test_out.setText("Testuji…")
+        self.test_out.setText(tr('Testuji…'))
         d = tempfile.mkdtemp(prefix="strazce-test-")
         p = os.path.join(d, "eicar-test.com")
         with open(p, "wb") as f:
@@ -1265,32 +1259,31 @@ class ToolsPage(Page):
 
         def done(found):
             if found:
-                self.test_out.setText(f"✅ Funguje! Testovací soubor rozpoznán jako {found[0]}.")
+                self.test_out.setText(tr('✅ Funguje! Testovací soubor rozpoznán jako {v0}.').format(v0=found[0]))
                 self.test_out.setStyleSheet(f"color:{T['ok']};")
             else:
-                self.test_out.setText("❌ Testovací soubor nebyl rozpoznán. Zkontrolujte virovou databázi.")
+                self.test_out.setText(tr('❌ Testovací soubor nebyl rozpoznán. Zkontrolujte virovou databázi.'))
                 self.test_out.setStyleSheet(f"color:{T['danger']};")
         run_async(work, on_done=done)
 
     def _test_rt(self):
         paths = [p for p in self.core.c.get("realtime_paths") if os.path.isdir(p) and os.access(p, os.W_OK)]
         if not self.core.c.get("realtime_enabled") or not paths:
-            self.test_out.setText("Ochrana v reálném čase je vypnutá.")
+            self.test_out.setText(tr('Ochrana v reálném čase je vypnutá.'))
             return
         import hashlib
         if any(a["hash"] == hashlib.sha256(EICAR).hexdigest() for a in signatures.allowed()):
             self.test_out.setStyleSheet(f"color:{T['warn']};")
-            self.test_out.setText("Testovací soubor EICAR máte v povolených souborech (Výjimky) – ochrana ho proto "
-                                  "záměrně propustí. Odeberte ho z výjimek a test zopakujte.")
+            self.test_out.setText(tr('Testovací soubor EICAR máte v povolených souborech (Výjimky) – ochrana ho proto záměrně propustí. Odeberte ho z výjimek a test zopakujte.'))
             return
         g = self.core.guard
         if not g.running:
             self.core.start_realtime()
         if not g.running:
             from .. import realtime as rtm
-            why = "chybí knihovna python3-watchdog" if not rtm.HAVE_WATCHDOG else (self.core.rt_text or "neznámý důvod")
+            why = tr('chybí knihovna python3-watchdog') if not rtm.HAVE_WATCHDOG else (self.core.rt_text or tr('neznámý důvod'))
             self.test_out.setStyleSheet(f"color:{T['danger']};")
-            self.test_out.setText(f"❌ Ochrana v reálném čase neběží: {why}.")
+            self.test_out.setText(tr('❌ Ochrana v reálném čase neběží: {why}.').format(why=why))
             return
         watched = [p for p in g.paths if os.access(p, os.W_OK)]
         target = DOWNLOADS if DOWNLOADS in watched else (watched[0] if watched else paths[0])
@@ -1302,13 +1295,13 @@ class ToolsPage(Page):
         self.test_out.setStyleSheet("")
         limit = 20 if g.mode == "clamd" else 75   # bez clamd se nejdřív načítá databáze
         self._rt_limit = limit
-        self.test_out.setText(f"Vytvořen testovací soubor v {target} – čekám na zásah ochrany (max. {limit} s)…")
+        self.test_out.setText(tr('Vytvořen testovací soubor v {target} – čekám na zásah ochrany (max. {limit} s)…').format(target=target, limit=limit))
         QTimer.singleShot(limit * 1000, lambda p=p: self._rt_timeout() if self.rt_wait == p else None)
 
     def _rt_hit(self, path, sig, q, msg):
         if self.rt_wait and path == self.rt_wait:
             self.rt_wait = None
-            self.test_out.setText(f"✅ Ochrana v reálném čase zasáhla během pár sekund ({sig}).")
+            self.test_out.setText(tr('✅ Ochrana v reálném čase zasáhla během pár sekund ({sig}).').format(sig=sig))
             self.test_out.setStyleSheet(f"color:{T['ok']};")
 
     def _rt_timeout(self):
@@ -1320,20 +1313,20 @@ class ToolsPage(Page):
             g = self.core.guard
             seen = g.events > getattr(self, "_rt_events_before", 0)
             info_lines = [
-                f"Sledování: {'běží' if g.running else 'neběží'} · režim: {g.mode}"
+                tr('Sledování: {v0} · režim: {mode}').format(v0=tr('běží') if g.running else tr('neběží'), mode=g.mode)
                 + (f" ({g.transport})" if g.transport else ""),
-                f"Sledované složky: {', '.join(g.paths) or '—'}",
-                "Událost o novém souboru " + ("dorazila" if seen else "NEDORAZILA (problém se sledováním složky)"),
-                f"Zkontrolováno souborů: {g.scanned}, zablokováno: {g.detected}",
+                tr('Sledované složky: {v0}').format(v0=', '.join(g.paths) or '—'),
+                (tr('Událost o novém souboru dorazila') if seen else tr('Událost o novém souboru NEDORAZILA (problém se sledováním složky)')),
+                tr('Zkontrolováno souborů: {scanned}, zablokováno: {detected}').format(scanned=g.scanned, detected=g.detected),
             ]
             if g.last_error:
-                info_lines.append(f"Poslední chyba: {g.last_error}")
+                info_lines.append(tr('Poslední chyba: {last_error}').format(last_error=g.last_error))
             if clamav._TRANSPORT.get("error"):
-                info_lines.append(f"Test clamd: {clamav._TRANSPORT['error']}")
+                info_lines.append(tr('Test clamd: {error}').format(error=clamav._TRANSPORT['error']))
             self.rt_wait = None
-            self.test_out.setText(f"❌ Ochrana nezasáhla do {getattr(self, '_rt_limit', 20)} s.\n" + "\n".join(info_lines))
+            self.test_out.setText(tr('❌ Ochrana nezasáhla do {v0} s.\n').format(v0=getattr(self, '_rt_limit', 20)) + "\n".join(info_lines))
             self.test_out.setStyleSheet(f"color:{T['danger']};")
-            database.log("realtime", "warning", "Test ochrany v reálném čase selhal", "\n".join(info_lines))
+            database.log("realtime", "warning", tr('Test ochrany v reálném čase selhal'), "\n".join(info_lines))
 
     # ---- výjimky
     def _except_tab(self):
@@ -1341,27 +1334,26 @@ class ToolsPage(Page):
         l = QVBoxLayout(w)
         l.setContentsMargins(0, 16, 0, 0)
         c1 = Card()
-        c1.lay.addWidget(label("Povolené soubory", "H3"))
-        c1.lay.addWidget(label("Soubory, které ClamAV hlásil omylem (falešný poplach). Povolení platí jen pro přesně tento "
-                               "obsah souboru – pokud se změní, bude znovu kontrolován.", "Muted", wrap=True))
-        self.allow_t = table(["Název", "SHA-256", "Velikost"], 1)
+        c1.lay.addWidget(label(tr('Povolené soubory'), "H3"))
+        c1.lay.addWidget(label(tr('Soubory, které ClamAV hlásil omylem (falešný poplach). Povolení platí jen pro přesně tento obsah souboru – pokud se změní, bude znovu kontrolován.'), "Muted", wrap=True))
+        self.allow_t = table([tr('Název'), "SHA-256", tr('Velikost')], 1)
         self.allow_t.setMinimumHeight(150)
         c1.lay.addWidget(self.allow_t)
         b = QHBoxLayout()
-        b.addWidget(btn("Povolit soubor…", "plus", None, self._allow_add))
-        b.addWidget(btn("Odebrat", "minus", None, self._allow_rm))
+        b.addWidget(btn(tr('Povolit soubor…'), "plus", None, self._allow_add))
+        b.addWidget(btn(tr('Odebrat'), "minus", None, self._allow_rm))
         b.addStretch()
         c1.lay.addLayout(b)
         l.addWidget(c1)
         c2 = Card()
-        c2.lay.addWidget(label("Ignorované typy detekcí", "H3"))
-        c2.lay.addWidget(label("Názvy signatur ClamAV, které se nebudou hlásit nikde.", "Muted", wrap=True))
+        c2.lay.addWidget(label(tr('Ignorované typy detekcí'), "H3"))
+        c2.lay.addWidget(label(tr('Názvy signatur ClamAV, které se nebudou hlásit nikde.'), "Muted", wrap=True))
         self.ign_l = QListWidget()
         self.ign_l.setMaximumHeight(130)
         c2.lay.addWidget(self.ign_l)
         b2 = QHBoxLayout()
-        b2.addWidget(btn("Přidat…", "plus", None, self._ign_add))
-        b2.addWidget(btn("Odebrat", "minus", None, self._ign_rm))
+        b2.addWidget(btn(tr('Přidat…'), "plus", None, self._ign_add))
+        b2.addWidget(btn(tr('Odebrat'), "minus", None, self._ign_rm))
         b2.addStretch()
         c2.lay.addLayout(b2)
         l.addWidget(c2)
@@ -1380,7 +1372,7 @@ class ToolsPage(Page):
         self.ign_l.addItems(signatures.ignored())
 
     def _allow_add(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Povolit soubory", HOME)
+        files, _ = QFileDialog.getOpenFileNames(self, tr('Povolit soubory'), HOME)
         for f in files:
             signatures.allow_file(f)
         self._changed()
@@ -1394,7 +1386,7 @@ class ToolsPage(Page):
             self._fill_except()
 
     def _ign_add(self):
-        s, ok = QInputDialog.getText(self, "Ignorovat detekci", "Název signatury (např. PUA.Win.Tool.Agent-1):")
+        s, ok = QInputDialog.getText(self, tr('Ignorovat detekci'), tr('Název signatury (např. PUA.Win.Tool.Agent-1):'))
         if ok and s.strip():
             signatures.ignore_signature(s.strip())
             self._changed()
@@ -1413,33 +1405,30 @@ class ToolsPage(Page):
         l = QVBoxLayout(w)
         l.setContentsMargins(0, 16, 0, 0)
         c1 = Card()
-        c1.lay.addWidget(label("Soubory označené jako škodlivé", "H3"))
-        c1.lay.addWidget(label("Víte o souboru, který je nebezpečný, ale ClamAV ho nepozná? Označte ho a Strážce ho bude "
-                               "hledat všude (podle otisku SHA-256).", "Muted", wrap=True))
-        self.block_t = table(["Detekce", "SHA-256"], 1)
+        c1.lay.addWidget(label(tr('Soubory označené jako škodlivé'), "H3"))
+        c1.lay.addWidget(label(tr('Víte o souboru, který je nebezpečný, ale ClamAV ho nepozná? Označte ho a Strážce ho bude hledat všude (podle otisku SHA-256).'), "Muted", wrap=True))
+        self.block_t = table([tr('Detekce'), "SHA-256"], 1)
         self.block_t.setMinimumHeight(120)
         c1.lay.addWidget(self.block_t)
         b = QHBoxLayout()
-        b.addWidget(btn("Označit soubor…", "plus", None, self._block_add))
-        b.addWidget(btn("Odebrat", "minus", None, self._block_rm))
+        b.addWidget(btn(tr('Označit soubor…'), "plus", None, self._block_add))
+        b.addWidget(btn(tr('Odebrat'), "minus", None, self._block_rm))
         b.addStretch()
         c1.lay.addLayout(b)
         l.addWidget(c1)
         c2 = Card()
-        c2.lay.addWidget(label("Další databáze signatur a pravidla YARA", "H3"))
-        c2.lay.addWidget(label("Importujte databáze třetích stran (.ndb, .hdb, .ldb, .cdb, …) nebo pravidla YARA (.yar). "
-                               "ClamAV je před importem ověří.", "Muted", wrap=True))
+        c2.lay.addWidget(label(tr('Další databáze signatur a pravidla YARA'), "H3"))
+        c2.lay.addWidget(label(tr('Importujte databáze třetích stran (.ndb, .hdb, .ldb, .cdb, …) nebo pravidla YARA (.yar). ClamAV je před importem ověří.'), "Muted", wrap=True))
         self.imp_l = QListWidget()
         self.imp_l.setMaximumHeight(120)
         c2.lay.addWidget(self.imp_l)
         b2 = QHBoxLayout()
-        b2.addWidget(btn("Importovat…", "plus", None, self._imp_add))
-        b2.addWidget(btn("Odebrat", "minus", None, self._imp_rm))
+        b2.addWidget(btn(tr('Importovat…'), "plus", None, self._imp_add))
+        b2.addWidget(btn(tr('Odebrat'), "minus", None, self._imp_rm))
         b2.addStretch()
-        b2.addWidget(btn("Použít i pro systémovou ochranu", "lock", "Primary", self._sync))
+        b2.addWidget(btn(tr('Použít i pro systémovou ochranu'), "lock", "Primary", self._sync))
         c2.lay.addLayout(b2)
-        c2.lay.addWidget(label("Výjimky a vlastní detekce platí okamžitě. Rychlému jádru clamd a ochraně při přístupu "
-                               "se předají automaticky (případně potvrďte heslo).", "Muted", wrap=True))
+        c2.lay.addWidget(label(tr('Výjimky a vlastní detekce platí okamžitě. Rychlému jádru clamd a ochraně při přístupu se předají automaticky (případně potvrďte heslo).'), "Muted", wrap=True))
         l.addWidget(c2)
         l.addStretch()
         return w
@@ -1456,10 +1445,10 @@ class ToolsPage(Page):
             self.imp_l.addItem(QListWidgetItem(icon("database", T["muted"], 16), f"{i['file']}  ({human_size(i['size'])})"))
 
     def _block_add(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Označit jako škodlivé", HOME)
+        files, _ = QFileDialog.getOpenFileNames(self, tr('Označit jako škodlivé'), HOME)
         for f in files:
             if not signatures.block_file(f):
-                self.toast(f"{os.path.basename(f)}: příliš malý soubor (ClamAV kontroluje až od 6 bajtů).", "warn")
+                self.toast(tr('{v0}: příliš malý soubor (ClamAV kontroluje až od 6 bajtů).').format(v0=os.path.basename(f)), "warn")
         self._changed()
         self._fill_custom()
 
@@ -1471,11 +1460,11 @@ class ToolsPage(Page):
             self._fill_custom()
 
     def _imp_add(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Importovat signatury", HOME,
-                                                "Signatury ClamAV/YARA (*.ndb *.hdb *.hsb *.ldb *.cdb *.mdb *.msb *.yar *.yara *.ign2 *.fp *.sfp *.cvd *.cld *.wdb *.pdb *.ftm *.cbc)")
+        files, _ = QFileDialog.getOpenFileNames(self, tr('Importovat signatury'), HOME,
+                                                tr('Signatury ClamAV/YARA (*.ndb *.hdb *.hsb *.ldb *.cdb *.mdb *.msb *.yar *.yara *.ign2 *.fp *.sfp *.cvd *.cld *.wdb *.pdb *.ftm *.cbc)'))
         for f in files:
             ok, msg = signatures.import_file(f)
-            self.toast(("Importováno: " + os.path.basename(f)) if ok else msg, "ok" if ok else "danger")
+            self.toast((tr('Importováno: ') + os.path.basename(f)) if ok else msg, "ok" if ok else "danger")
         self._changed()
         self._fill_custom()
 
@@ -1498,34 +1487,33 @@ class ToolsPage(Page):
         l = QVBoxLayout(w)
         l.setContentsMargins(0, 16, 0, 0)
         c = Card()
-        c.lay.addWidget(label("Pomozte zlepšit ClamAV", "H2"))
-        c.lay.addWidget(label("Odešlete soubor analytikům Cisco Talos, kteří ClamAV vyvíjejí. Nahlaste virus, který "
-                              "nebyl rozpoznán, nebo neškodný soubor, který byl označen omylem.", "Muted", wrap=True))
+        c.lay.addWidget(label(tr('Pomozte zlepšit ClamAV'), "H2"))
+        c.lay.addWidget(label(tr('Odešlete soubor analytikům Cisco Talos, kteří ClamAV vyvíjejí. Nahlaste virus, který nebyl rozpoznán, nebo neškodný soubor, který byl označen omylem.'), "Muted", wrap=True))
         g = QGridLayout()
         g.setVerticalSpacing(10)
         self.sub_kind = QComboBox()
-        self.sub_kind.addItem("Nerozpoznaný virus (soubor JE škodlivý)", "fn")
-        self.sub_kind.addItem("Falešný poplach (soubor NENÍ škodlivý)", "fp")
+        self.sub_kind.addItem(tr('Nerozpoznaný virus (soubor JE škodlivý)'), "fn")
+        self.sub_kind.addItem(tr('Falešný poplach (soubor NENÍ škodlivý)'), "fp")
         self.sub_file = QLineEdit()
-        self.sub_file.setPlaceholderText("Cesta k souboru")
-        fb = btn("Vybrat…", "folder", None, self._sub_pick)
+        self.sub_file.setPlaceholderText(tr('Cesta k souboru'))
+        fb = btn(tr('Vybrat…'), "folder", None, self._sub_pick)
         self.sub_name = QLineEdit()
-        self.sub_name.setPlaceholderText("Název detekce nebo krátký popis")
+        self.sub_name.setPlaceholderText(tr('Název detekce nebo krátký popis'))
         self.sub_mail = QLineEdit(self.core.c.get("submit_email"))
-        self.sub_mail.setPlaceholderText("váš@email.cz (vyžaduje Talos)")
-        g.addWidget(label("Typ hlášení", "Muted"), 0, 0)
+        self.sub_mail.setPlaceholderText(tr('váš@email.cz (vyžaduje Talos)'))
+        g.addWidget(label(tr('Typ hlášení'), "Muted"), 0, 0)
         g.addWidget(self.sub_kind, 0, 1, 1, 2)
-        g.addWidget(label("Soubor", "Muted"), 1, 0)
+        g.addWidget(label(tr('Soubor'), "Muted"), 1, 0)
         g.addWidget(self.sub_file, 1, 1)
         g.addWidget(fb, 1, 2)
-        g.addWidget(label("Název / popis", "Muted"), 2, 0)
+        g.addWidget(label(tr('Název / popis'), "Muted"), 2, 0)
         g.addWidget(self.sub_name, 2, 1, 1, 2)
         g.addWidget(label("E-mail", "Muted"), 3, 0)
         g.addWidget(self.sub_mail, 3, 1, 1, 2)
         c.lay.addLayout(g)
         r = QHBoxLayout()
         r.addStretch()
-        self.sub_btn = btn("Odeslat", "send", "Primary", self._sub_send)
+        self.sub_btn = btn(tr('Odeslat'), "send", "Primary", self._sub_send)
         r.addWidget(self.sub_btn)
         c.lay.addLayout(r)
         self.sub_out = label("", "Muted", wrap=True)
@@ -1538,11 +1526,11 @@ class ToolsPage(Page):
         self.tabs.setCurrentIndex(3)
         self.submit_qid = qid
         self.sub_kind.setCurrentIndex(1 if fp else 0)
-        self.sub_file.setText(path or (f"(z karantény) {quarantine.get(qid)['name']}" if qid else ""))
+        self.sub_file.setText(path or (tr('(z karantény) {name}').format(name=quarantine.get(qid)['name']) if qid else ""))
         self.sub_name.setText(sig or "")
 
     def _sub_pick(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Soubor k odeslání", HOME)
+        f, _ = QFileDialog.getOpenFileName(self, tr('Soubor k odeslání'), HOME)
         if f:
             self.submit_qid = None
             self.sub_file.setText(f)
@@ -1550,12 +1538,12 @@ class ToolsPage(Page):
     def _sub_send(self):
         exe = clamav.which("clamsubmit")
         if not exe:
-            self.sub_out.setText("Nástroj clamsubmit není nainstalován (součást balíčku ClamAV).")
+            self.sub_out.setText(tr('Nástroj clamsubmit není nainstalován (součást balíčku ClamAV).'))
             return
         mail = self.sub_mail.text().strip()
         name = self.sub_name.text().strip() or "Strazce report"
         if "@" not in mail:
-            self.sub_out.setText("Zadejte platný e-mail.")
+            self.sub_out.setText(tr('Zadejte platný e-mail.'))
             return
         self.core.c.set("submit_email", mail)
         tmp = None
@@ -1564,11 +1552,11 @@ class ToolsPage(Page):
             tmp = quarantine.export_temp(self.submit_qid)
             path = tmp
         if not path or not os.path.isfile(path):
-            self.sub_out.setText("Vyberte existující soubor.")
+            self.sub_out.setText(tr('Vyberte existující soubor.'))
             return
         flag = "-p" if self.sub_kind.currentData() == "fp" else "-n"
         self.sub_btn.setEnabled(False)
-        self.sub_out.setText("Odesílám…")
+        self.sub_out.setText(tr('Odesílám…'))
 
         def work():
             r = subprocess.run([exe, "-e", mail, "-N", name, flag, path], capture_output=True, text=True, timeout=300)
@@ -1579,8 +1567,8 @@ class ToolsPage(Page):
         def done(res):
             rc, out = res
             self.sub_btn.setEnabled(True)
-            self.sub_out.setText("✅ Odesláno, děkujeme." if rc == 0 else "Odeslání selhalo: " + out[-300:])
-            database.log("system", "info" if rc == 0 else "warning", "Vzorek odeslán Cisco Talos" if rc == 0 else "Odeslání vzorku selhalo", name)
+            self.sub_out.setText(tr('✅ Odesláno, děkujeme.') if rc == 0 else tr('Odeslání selhalo: ') + out[-300:])
+            database.log("system", "info" if rc == 0 else "warning", tr('Vzorek odeslán Cisco Talos') if rc == 0 else tr('Odeslání vzorku selhalo'), name)
         run_async(work, on_done=done, on_error=lambda e: (self.sub_btn.setEnabled(True), self.sub_out.setText(e)))
 
     # ---- diagnostika
@@ -1589,8 +1577,8 @@ class ToolsPage(Page):
         l = QVBoxLayout(w)
         l.setContentsMargins(0, 16, 0, 0)
         b = QHBoxLayout()
-        b.addWidget(btn("Obnovit", "update", None, self._diag))
-        b.addWidget(btn("Kopírovat", "file", None, lambda: QGuiApplication.clipboard().setText(self.diag.toPlainText())))
+        b.addWidget(btn(tr('Obnovit'), "update", None, self._diag))
+        b.addWidget(btn(tr('Kopírovat'), "file", None, lambda: QGuiApplication.clipboard().setText(self.diag.toPlainText())))
         b.addStretch()
         l.addLayout(b)
         self.diag = QPlainTextEdit()
@@ -1606,7 +1594,7 @@ class ToolsPage(Page):
             for k, v in clamav.installed().items():
                 out.append(f"{k:12s} {v or '— nenalezeno'}")
             cs = clamav.clamd_status()
-            out += ["", f"clamd adresa: {cs['address']}", f"clamd běží: {cs['alive']}", f"clamd verze: {cs['version']}"]
+            out += ["", tr('clamd adresa: {address}').format(address=cs['address']), tr('clamd běží: {alive}').format(alive=cs['alive']), tr('clamd verze: {version}').format(version=cs['version'])]
             if cs["alive"]:
                 try:
                     st = clamav.Clamd(timeout=5).stats()
@@ -1614,13 +1602,13 @@ class ToolsPage(Page):
                         out += ["", "== clamd STATS ==", st.strip()]
                 except clamav.ClamdError:
                     pass
-            out += ["", "== Parametry kontroly ==", " ".join(clamav.build_clamscan_args(self.core.c))]
+            out += ["", tr('== Parametry kontroly =='), " ".join(clamav.build_clamscan_args(self.core.c))]
             exe = clamav.which("clamconf")
             if exe:
                 rc, o, e = clamav.run([exe, "-n"], 30)
                 out += ["", "== clamconf ==", (o or e).strip()]
             return "\n".join(out)
-        self.diag.setPlainText("Načítám…")
+        self.diag.setPlainText(tr('Načítám…'))
         run_async(work, on_done=self.diag.setPlainText)
 
     def on_show(self):
@@ -1633,28 +1621,28 @@ class ToolsPage(Page):
 # =================================================================== PROTOKOLY
 
 class LogsPage(Page):
-    title = "Protokoly"
+    title = tr('Protokoly')
 
     def __init__(self, core, win):
         super().__init__(core, win)
         top = QHBoxLayout()
         self.kind = QComboBox()
-        for k, t in ((None, "Všechny události"), ("scan", "Kontroly"), ("realtime", "Ochrana v reálném čase"),
-                     ("quarantine", "Karanténa"), ("threat", "Hrozby"), ("update", "Aktualizace"), ("system", "Systém")):
+        for k, t in ((None, tr('Všechny události')), ("scan", tr('Kontroly')), ("realtime", tr('Ochrana v reálném čase')),
+                     ("quarantine", tr('Karanténa')), ("threat", tr('Hrozby')), ("update", tr('Aktualizace')), ("system", tr('Systém'))):
             self.kind.addItem(t, k)
         self.kind.currentIndexChanged.connect(self.reload)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Hledat…")
+        self.search.setPlaceholderText(tr('Hledat…'))
         self.search.textChanged.connect(lambda: self._deb.start(250))
         self._deb = QTimer(self)
         self._deb.setSingleShot(True)
         self._deb.timeout.connect(self.reload)
         top.addWidget(self.kind)
         top.addWidget(self.search, 1)
-        top.addWidget(btn("Exportovat…", "external", None, self._export))
-        top.addWidget(btn("Vymazat", "trash", None, self._clear))
+        top.addWidget(btn(tr('Exportovat…'), "external", None, self._export))
+        top.addWidget(btn(tr('Vymazat'), "trash", None, self._clear))
         self.lay.addLayout(top)
-        self.t = table(["", "Čas", "Událost"], 2)
+        self.t = table(["", tr('Čas'), tr('Událost')], 2)
         self.t.setMinimumHeight(380)
         self.t.itemSelectionChanged.connect(self._sel)
         self.lay.addWidget(self.t, 1)
@@ -1675,7 +1663,7 @@ class LogsPage(Page):
             it = QTableWidgetItem()
             it.setIcon(icon(ic, T[col], 16))
             self.t.setItem(r, 0, it)
-            self.t.setItem(r, 1, item(time.strftime("%d. %m. %Y %H:%M:%S", time.localtime(e["ts"]))))
+            self.t.setItem(r, 1, item(time.strftime(tr('%d. %m. %Y %H:%M:%S'), time.localtime(e["ts"]))))
             self.t.setItem(r, 2, item(e["title"]))
 
     def _sel(self):
@@ -1684,17 +1672,17 @@ class LogsPage(Page):
             self.detail.setPlainText(self.rows[r]["detail"] or "")
 
     def _export(self):
-        f, _ = QFileDialog.getSaveFileName(self, "Exportovat protokol", os.path.join(HOME, "strazce-protokol.txt"))
+        f, _ = QFileDialog.getSaveFileName(self, tr('Exportovat protokol'), os.path.join(HOME, "strazce-protokol.txt"))
         if f:
             with open(f, "w", encoding="utf-8") as fh:
                 for e in self.rows:
                     fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(e['ts']))}\t{e['kind']}\t{e['level']}\t{e['title']}\n")
                     if e["detail"]:
                         fh.write("\t" + e["detail"].replace("\n", "\n\t") + "\n")
-            self.toast("Protokol uložen.", "ok")
+            self.toast(tr('Protokol uložen.'), "ok")
 
     def _clear(self):
-        if confirm(self, "Vymazat protokol?", "Statistiky kontrol zůstanou zachovány.", "Vymazat", True):
+        if confirm(self, tr('Vymazat protokol?'), tr('Statistiky kontrol zůstanou zachovány.'), tr('Vymazat'), True):
             database.clear()
             self.reload()
 
@@ -1705,34 +1693,34 @@ class LogsPage(Page):
 # =================================================================== NASTAVENÍ
 
 ENGINE_FLAGS = [
-    ("detect_pua", "Hledat potenciálně nechtěné aplikace (PUA)", "Adware, toolbary, nástroje pro vzdálený přístup, crackery."),
-    ("heuristic_alerts", "Heuristická detekce", "Hlásí podezřelé vlastnosti souborů i bez konkrétní signatury."),
-    ("alert_macros", "Upozornit na dokumenty s makry", "Office dokumenty s VBA makry – častý způsob šíření."),
-    ("alert_encrypted", "Upozornit na šifrované archivy a dokumenty", "Obsah nelze zkontrolovat – útočníci toho zneužívají."),
-    ("alert_broken", "Upozornit na poškozené spustitelné soubory", "Poškozené programy (PE/ELF) bývají upravené malwarem."),
-    ("alert_exceeds_max", "Upozornit na soubory přesahující limity", "Soubor se nepodařilo zkontrolovat celý."),
-    ("phishing_ssl", "Phishing: nesoulad SSL odkazů v e-mailech", ""),
-    ("phishing_cloak", "Phishing: maskované odkazy v e-mailech", ""),
-    ("scan_image_fuzzy", "Rozpoznávat obrázky podle podobnosti", "Odhalí známé podvodné obrázky i po drobných úpravách."),
+    ("detect_pua", tr('Hledat potenciálně nechtěné aplikace (PUA)'), tr('Adware, toolbary, nástroje pro vzdálený přístup, crackery.')),
+    ("heuristic_alerts", tr('Heuristická detekce'), tr('Hlásí podezřelé vlastnosti souborů i bez konkrétní signatury.')),
+    ("alert_macros", tr('Upozornit na dokumenty s makry'), tr('Office dokumenty s VBA makry – častý způsob šíření.')),
+    ("alert_encrypted", tr('Upozornit na šifrované archivy a dokumenty'), tr('Obsah nelze zkontrolovat – útočníci toho zneužívají.')),
+    ("alert_broken", tr('Upozornit na poškozené spustitelné soubory'), tr('Poškozené programy (PE/ELF) bývají upravené malwarem.')),
+    ("alert_exceeds_max", tr('Upozornit na soubory přesahující limity'), tr('Soubor se nepodařilo zkontrolovat celý.')),
+    ("phishing_ssl", tr('Phishing: nesoulad SSL odkazů v e-mailech'), ""),
+    ("phishing_cloak", tr('Phishing: maskované odkazy v e-mailech'), ""),
+    ("scan_image_fuzzy", tr('Rozpoznávat obrázky podle podobnosti'), tr('Odhalí známé podvodné obrázky i po drobných úpravách.')),
 ]
 SCAN_FLAGS = [
-    ("scan_archives", "Archivy (ZIP, RAR, 7z, tar, ISO…)"), ("scan_mail", "E-maily a poštovní schránky"),
-    ("scan_pdf", "PDF dokumenty"), ("scan_office", "Office dokumenty (Word, Excel, OneNote…)"),
-    ("scan_html", "HTML, JavaScript a Flash"), ("scan_pe", "Programy pro Windows (PE)"),
-    ("scan_elf", "Programy pro Linux (ELF)"), ("scan_images", "Obrázky"),
-    ("bytecode", "Chytré detekce (bytecode signatury)"), ("allmatch", "Hledat všechny shody v souboru (pomalejší)"),
+    ("scan_archives", "Archivy (ZIP, RAR, 7z, tar, ISO…)"), ("scan_mail", tr('E-maily a poštovní schránky')),
+    ("scan_pdf", tr('PDF dokumenty')), ("scan_office", tr('Office dokumenty (Word, Excel, OneNote…)')),
+    ("scan_html", "HTML, JavaScript a Flash"), ("scan_pe", tr('Programy pro Windows (PE)')),
+    ("scan_elf", tr('Programy pro Linux (ELF)')), ("scan_images", tr('Obrázky')),
+    ("bytecode", tr('Chytré detekce (bytecode signatury)')), ("allmatch", tr('Hledat všechny shody v souboru (pomalejší)')),
 ]
 
 
 class SettingsPage(Page):
-    title = "Nastavení"
+    title = tr('Nastavení')
 
     def __init__(self, core, win):
         super().__init__(core, win)
         c = core.c
         # úroveň ochrany
         lv = Card()
-        lv.lay.addWidget(label("Úroveň ochrany", "H2"))
+        lv.lay.addWidget(label(tr('Úroveň ochrany'), "H2"))
         row = QHBoxLayout()
         row.setSpacing(12)
         self.level_group = QButtonGroup(self)
@@ -1751,15 +1739,15 @@ class SettingsPage(Page):
             row.addWidget(f, 1)
             self.level_cards[key] = (f, rb)
         lv.lay.addLayout(row)
-        self.custom_lbl = label("Používáte vlastní nastavení jádra.", "Muted")
+        self.custom_lbl = label(tr('Používáte vlastní nastavení jádra.'), "Muted")
         lv.lay.addWidget(self.custom_lbl)
-        self.adv_btn = btn("Zobrazit pokročilá nastavení jádra ClamAV", "settings", "Ghost", self._toggle_adv)
+        self.adv_btn = btn(tr('Zobrazit pokročilá nastavení jádra ClamAV'), "settings", "Ghost", self._toggle_adv)
         lv.lay.addWidget(self.adv_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.adv = QWidget()
         al = QVBoxLayout(self.adv)
         al.setContentsMargins(0, 0, 0, 0)
         al.addWidget(hline())
-        al.addWidget(label("Detekce", "H3"))
+        al.addWidget(label(tr('Detekce'), "H3"))
         self.eng_cb = {}
         for k, t, d in ENGINE_FLAGS:
             cb = QCheckBox(t)
@@ -1767,7 +1755,7 @@ class SettingsPage(Page):
             cb.toggled.connect(lambda v, k=k: self._eng(k, v))
             self.eng_cb[k] = cb
             al.addWidget(cb)
-        al.addWidget(label("Kontrolované typy souborů", "H3"))
+        al.addWidget(label(tr('Kontrolované typy souborů'), "H3"))
         g = QGridLayout()
         self.scan_cb = {}
         for i, (k, t) in enumerate(SCAN_FLAGS):
@@ -1777,13 +1765,13 @@ class SettingsPage(Page):
             self.scan_cb[k] = cb
             g.addWidget(cb, i // 2, i % 2)
         al.addLayout(g)
-        al.addWidget(label("Limity", "H3"))
+        al.addWidget(label(tr('Limity'), "H3"))
         lg = QGridLayout()
         self.limits = {}
-        for i, (k, t, mn, mx, suf) in enumerate([("max_filesize_mb", "Max. velikost souboru", 1, 4000, " MB"),
+        for i, (k, t, mn, mx, suf) in enumerate([("max_filesize_mb", tr('Max. velikost souboru'), 1, 4000, " MB"),
                                                  ("max_scansize_mb", "Max. data z archivu", 1, 8000, " MB"),
-                                                 ("max_recursion", "Max. vnoření archivů", 1, 64, ""),
-                                                 ("max_files", "Max. souborů v archivu", 10, 1000000, "")]):
+                                                 ("max_recursion", tr('Max. vnoření archivů'), 1, 64, ""),
+                                                 ("max_files", tr('Max. souborů v archivu'), 10, 1000000, "")]):
             sb = QSpinBox()
             sb.setRange(mn, mx)
             sb.setSuffix(suf)
@@ -1798,11 +1786,11 @@ class SettingsPage(Page):
 
         # akce při nálezu
         ac = Card()
-        ac.lay.addWidget(label("Když najdu hrozbu", "H2"))
+        ac.lay.addWidget(label(tr('Když najdu hrozbu'), "H2"))
         self.act_group = QButtonGroup(self)
-        for k, t, d in (("quarantine", "Automaticky přesunout do karantény (doporučeno)", "Nejbezpečnější. Soubor jde kdykoli obnovit."),
-                        ("ask", "Zeptat se mě", "Ochrana v reálném čase přesto hrozbu okamžitě izoluje."),
-                        ("log", "Pouze zaznamenat", "Nic se nepřesouvá – jen pro pokročilé.")):
+        for k, t, d in (("quarantine", tr('Automaticky přesunout do karantény (doporučeno)'), tr('Nejbezpečnější. Soubor jde kdykoli obnovit.')),
+                        ("ask", tr('Zeptat se mě'), tr('Ochrana v reálném čase přesto hrozbu okamžitě izoluje.')),
+                        ("log", tr('Pouze zaznamenat'), tr('Nic se nepřesouvá – jen pro pokročilé.'))):
             rb = QRadioButton(t)
             rb.setChecked(c.get("detection_action") == k)
             rb.toggled.connect(lambda on, k=k: on and c.set("detection_action", k))
@@ -1813,18 +1801,18 @@ class SettingsPage(Page):
 
         # výjimky
         ex = Card()
-        ex.lay.addWidget(label("Vyloučené složky", "H2"))
-        ex.lay.addWidget(label("Tyto složky se nikdy nekontrolují (kontrola ani ochrana v reálném čase).", "Muted", wrap=True))
+        ex.lay.addWidget(label(tr('Vyloučené složky'), "H2"))
+        ex.lay.addWidget(label(tr('Tyto složky se nikdy nekontrolují (kontrola ani ochrana v reálném čase).'), "Muted", wrap=True))
         self.ex_l = QListWidget()
         self.ex_l.setMaximumHeight(150)
         ex.lay.addWidget(self.ex_l)
         b = QHBoxLayout()
-        b.addWidget(btn("Přidat…", "plus", None, self._ex_add))
-        b.addWidget(btn("Odebrat", "minus", None, self._ex_rm))
+        b.addWidget(btn(tr('Přidat…'), "plus", None, self._ex_add))
+        b.addWidget(btn(tr('Odebrat'), "minus", None, self._ex_rm))
         b.addStretch()
         ex.lay.addLayout(b)
         self.ext = QLineEdit(", ".join(c.get("exclude_ext") or []))
-        self.ext.setPlaceholderText("Vyloučené přípony, např. iso, vmdk, qcow2")
+        self.ext.setPlaceholderText(tr('Vyloučené přípony, např. iso, vmdk, qcow2'))
         self.ext.editingFinished.connect(
             lambda: c.set("exclude_ext", [x.strip().lstrip(".") for x in self.ext.text().split(",") if x.strip()]))
         ex.lay.addWidget(self.ext)
@@ -1832,17 +1820,24 @@ class SettingsPage(Page):
 
         # obecné
         gn = Card()
-        gn.lay.addWidget(label("Obecné", "H2"))
+        gn.lay.addWidget(label(tr('Obecné'), "H2"))
         self.theme = QComboBox()
-        self.theme.addItem("Tmavý", "dark")
-        self.theme.addItem("Světlý", "light")
-        self.theme.addItem("Světlý – Mušle", "mussel")
+        self.theme.addItem(tr('Tmavý'), "dark")
+        self.theme.addItem(tr('Světlý'), "light")
+        self.theme.addItem(tr('Světlý – Mušle'), "mussel")
         self.theme.setCurrentIndex(max(0, self.theme.findData(c.get("theme"))))
         self.theme.currentIndexChanged.connect(lambda: self.win.set_theme(self.theme.currentData()))
-        gn.lay.addWidget(SettingRow("Vzhled", "", self.theme))
-        for k, t, d, fn in (("autostart", "Spouštět po přihlášení", "Ochrana v reálném čase běží od startu systému.", system.set_autostart),
-                            ("start_minimized_tray", "Zavřením okna jen skrýt do lišty", "Strážce dál chrání na pozadí.", None),
-                            ("notify", "Oznámení na ploše", "Upozornění na nálezy a dokončené kontroly.", None)):
+        gn.lay.addWidget(SettingRow(tr('Vzhled'), "", self.theme))
+        self.lang = QComboBox()
+        self.lang.addItem(tr('Podle systému'), "auto")
+        self.lang.addItem("Čeština", "cs")
+        self.lang.addItem("English", "en")
+        self.lang.setCurrentIndex(max(0, self.lang.findData(c.get("language") or "auto")))
+        self.lang.currentIndexChanged.connect(lambda: self.win.set_language(self.lang.currentData()))
+        gn.lay.addWidget(SettingRow("Jazyk / Language", "", self.lang))
+        for k, t, d, fn in (("autostart", tr('Spouštět po přihlášení'), tr('Ochrana v reálném čase běží od startu systému.'), system.set_autostart),
+                            ("start_minimized_tray", tr('Zavřením okna jen skrýt do lišty'), tr('Strážce dál chrání na pozadí.'), None),
+                            ("notify", tr('Oznámení na ploše'), tr('Upozornění na nálezy a dokončené kontroly.'), None)):
             tg = Toggle(bool(c.get(k)))
             tg.toggled.connect(lambda v, k=k, fn=fn: (c.set(k, v), fn and fn(v)))
             gn.lay.addWidget(SettingRow(t, d, tg))
@@ -1873,7 +1868,7 @@ class SettingsPage(Page):
         self.core.c.set_level(k)
         self.core.schedule_apply()
         self._fill()
-        self.toast(f"Úroveň ochrany: {PROTECTION_LEVELS[k]['label']}", "ok")
+        self.toast(tr('Úroveň ochrany: {label}').format(label=PROTECTION_LEVELS[k]['label']), "ok")
 
     def _eng(self, k, v):
         c = self.core.c
@@ -1889,10 +1884,10 @@ class SettingsPage(Page):
 
     def _toggle_adv(self):
         self.adv.setVisible(not self.adv.isVisible())
-        self.adv_btn.setText(("Skrýt" if self.adv.isVisible() else "Zobrazit") + " pokročilá nastavení jádra ClamAV")
+        self.adv_btn.setText(tr('Skrýt pokročilá nastavení jádra ClamAV') if self.adv.isVisible() else tr('Zobrazit pokročilá nastavení jádra ClamAV'))
 
     def _ex_add(self):
-        d = QFileDialog.getExistingDirectory(self, "Vyloučit složku", HOME)
+        d = QFileDialog.getExistingDirectory(self, tr('Vyloučit složku'), HOME)
         if d:
             self.core.c.set("exclusions", self.core.c.get("exclusions") + [d])
             self._fill()

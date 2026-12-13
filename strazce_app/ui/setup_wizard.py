@@ -10,16 +10,17 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
 from .theme import T, pixmap
 from .widgets import RingProgress, label
 from .. import system, clamav, database, updater
+from ..i18n import tr
 
 EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 
 STEPS = [
-    ("install", "Antivirové jádro ClamAV", "Stažení a instalace jádra"),
-    ("db", "Virová databáze", "Miliony signatur známých hrozeb"),
-    ("clamd", "Rychlá kontrola (clamd)", "Databáze trvale v paměti – okamžitá kontrola"),
-    ("fresh", "Automatické aktualizace", "Nové signatury několikrát denně"),
-    ("rt", "Ochrana v reálném čase", "Hlídání stažených souborů a plochy"),
-    ("test", "Ověření funkčnosti", "Test neškodným souborem EICAR"),
+    ("install", tr('Antivirové jádro ClamAV'), tr('Stažení a instalace jádra')),
+    ("db", tr('Virová databáze'), tr('Miliony signatur známých hrozeb')),
+    ("clamd", tr('Rychlá kontrola (clamd)'), tr('Databáze trvale v paměti – okamžitá kontrola')),
+    ("fresh", tr('Automatické aktualizace'), tr('Nové signatury několikrát denně')),
+    ("rt", tr('Ochrana v reálném čase'), tr('Hlídání stažených souborů a plochy')),
+    ("test", tr('Ověření funkčnosti'), tr('Test neškodným souborem EICAR')),
 ]
 
 
@@ -98,9 +99,9 @@ class StepRow(QWidget):
         self.set("wait")
 
     def set(self, state):
-        icons = {"wait": ("clock", T["muted"], "čeká"), "run": ("update", T["accent"], "probíhá…"),
-                 "ok": ("check", T["ok"], "hotovo"), "err": ("x", T["danger"], "chyba"),
-                 "warn": ("alert", T["warn"], "omezeně")}
+        icons = {"wait": ("clock", T["muted"], tr('čeká')), "run": ("update", T["accent"], tr('probíhá…')),
+                 "ok": ("check", T["ok"], tr('hotovo')), "err": ("x", T["danger"], tr('chyba')),
+                 "warn": ("alert", T["warn"], tr('omezeně'))}
         ic, col, txt = icons[state]
         self.ic.setPixmap(pixmap(ic, col, 20, 2.2))
         self.state.setText(txt)
@@ -111,7 +112,7 @@ class SetupWizard(QDialog):
     def __init__(self, parent, core, repair=False):
         super().__init__(parent)
         self.core = core
-        self.setWindowTitle("Strážce – nastavení ochrany")
+        self.setWindowTitle(tr('Strážce – nastavení ochrany'))
         self.setMinimumSize(640, 640)
         self.ok = False
         lay = QVBoxLayout(self)
@@ -123,8 +124,8 @@ class SetupWizard(QDialog):
         top.addWidget(self.ring)
         col = QVBoxLayout()
         col.addStretch()
-        self.h = label("Opravuji ochranu počítače" if repair else "Vítejte ve Strážci", "H1")
-        self.s = label("Vše potřebné stáhnu a nastavím sám. Stačí jednou potvrdit heslo správce.", "Muted", wrap=True)
+        self.h = label(tr('Opravuji ochranu počítače') if repair else tr('Vítejte ve Strážci'), "H1")
+        self.s = label(tr('Vše potřebné stáhnu a nastavím sám. Stačí jednou potvrdit heslo správce.'), "Muted", wrap=True)
         col.addWidget(self.h)
         col.addWidget(self.s)
         col.addStretch()
@@ -149,16 +150,16 @@ class SetupWizard(QDialog):
         self.console.hide()
         lay.addWidget(self.console)
         b = QHBoxLayout()
-        self.det = QPushButton("Podrobnosti")
+        self.det = QPushButton(tr('Podrobnosti'))
         self.det.setObjectName("Ghost")
         self.det.clicked.connect(lambda: self.console.setVisible(not self.console.isVisible()))
         b.addWidget(self.det)
         b.addStretch()
-        self.retry = QPushButton("Zkusit znovu")
+        self.retry = QPushButton(tr('Zkusit znovu'))
         self.retry.clicked.connect(self.start)
         self.retry.hide()
         b.addWidget(self.retry)
-        self.close_btn = QPushButton("Pokračovat")
+        self.close_btn = QPushButton(tr('Pokračovat'))
         self.close_btn.setObjectName("Primary")
         self.close_btn.setEnabled(False)
         self.close_btn.clicked.connect(self.accept)
@@ -175,7 +176,7 @@ class SetupWizard(QDialog):
         self.cur = -1
         self.ring.set_value(None)
         self.ring.center_text = " "
-        self.now.setText("Potvrďte prosím heslo správce v systémovém okně…")
+        self.now.setText(tr('Potvrďte prosím heslo správce v systémovém okně…'))
         self.w = _Worker()
         self.w.line.connect(self._line)
         self.w.step.connect(self._step)
@@ -201,16 +202,16 @@ class SetupWizard(QDialog):
             if 0 <= self.cur < len(self.rows):
                 self.rows[self.cur].set("err")
             self.ring.center_text = "!"
-            self.h.setText("Nastavení se nedokončilo")
-            self.s.setText("Nic se nepoškodilo – můžete to zkusit znovu.")
-            self.now.setText("Ověření bylo zrušeno." if rc in (126, 127) else
-                             "Něco se nepovedlo – podrobnosti níže. Zkontrolujte připojení k internetu a zkuste to znovu.")
+            self.h.setText(tr('Nastavení se nedokončilo'))
+            self.s.setText(tr('Nic se nepoškodilo – můžete to zkusit znovu.'))
+            self.now.setText(tr('Ověření bylo zrušeno.') if rc in (126, 127) else
+                             tr('Něco se nepovedlo – podrobnosti níže. Zkontrolujte připojení k internetu a zkuste to znovu.'))
             if rc not in (126, 127):
                 self.console.show()
             self.retry.show()
-            self.close_btn.setText("Přeskočit")
+            self.close_btn.setText(tr('Přeskočit'))
             self.close_btn.setEnabled(True)
-            database.log("system", "warning", "Úvodní nastavení selhalo", self.console.toPlainText()[-3000:])
+            database.log("system", "warning", tr('Úvodní nastavení selhalo'), self.console.toPlainText()[-3000:])
             return
         for j in range(4):
             self.rows[j].set("ok")
@@ -224,12 +225,12 @@ class SetupWizard(QDialog):
         self.rows[4].set("ok")
         self.rows[5].set("run")
         self.ring.set_value(5 / 6)
-        self.now.setText("Předávám nastavení ochrany rychlému jádru…")
+        self.now.setText(tr('Předávám nastavení ochrany rychlému jádru…'))
         self.core.refresh()
         QTimer.singleShot(1500, lambda: self.core.apply_clamd_config(on_done=lambda ok: self._run_test()))
 
     def _run_test(self):
-        self.now.setText("Ověřuji, že ochrana opravdu funguje…")
+        self.now.setText(tr('Ověřuji, že ochrana opravdu funguje…'))
         self.t = _Test()
         self.t.result.connect(self._tested)
         self.t.start()
@@ -240,12 +241,12 @@ class SetupWizard(QDialog):
         self.ring.center_text = "✓"
         self.ok = True
         self.core.c.set("setup_done", True)
-        self.h.setText("Hotovo – jste chráněni")
-        self.s.setText("Ochrana je aktivní a databáze se bude aktualizovat sama.")
-        self.now.setText(f"Test zachycen jako {sig}. Strážce teď běží na pozadí a o nic se nemusíte starat."
-                         if ok else "Ochrana je nastavená, jen test nebyl potvrzen. Zkuste později Nástroje → Test ochrany.")
-        database.log("system", "success", "Úvodní nastavení dokončeno", f"Test: {sig}")
-        self.close_btn.setText("Pokračovat")
+        self.h.setText(tr('Hotovo – jste chráněni'))
+        self.s.setText(tr('Ochrana je aktivní a databáze se bude aktualizovat sama.'))
+        self.now.setText(tr('Test zachycen jako {sig}. Strážce teď běží na pozadí a o nic se nemusíte starat.').format(sig=sig)
+                         if ok else tr('Ochrana je nastavená, jen test nebyl potvrzen. Zkuste později Nástroje → Test ochrany.'))
+        database.log("system", "success", tr('Úvodní nastavení dokončeno'), f"Test: {sig}")
+        self.close_btn.setText(tr('Pokračovat'))
         self.close_btn.setEnabled(True)
         self.core.refresh()
 

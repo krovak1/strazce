@@ -8,6 +8,8 @@ import urllib.request
 
 from .config import VERSION, GITHUB_REPO
 from . import clamav, system, database
+from .i18n import tr
+from . import i18n
 
 
 def freshclam_status():
@@ -35,16 +37,16 @@ def parse_freshclam_line(line):
     l = line.strip()
     m = re.search(r"(\w+)\.c[vl]d (?:database )?is up[- ]to[- ]date", l)
     if m:
-        return f"✔ {clamav.DB_LABELS.get(m.group(1), m.group(1))} je aktuální"
+        return tr('✔ {v0} je aktuální').format(v0=clamav.DB_LABELS.get(m.group(1), m.group(1)))
     m = re.search(r"(\w+)\.c[vl]d updated \(version: (\d+), sigs: (\d+)", l)
     if m:
-        return f"⬆ {clamav.DB_LABELS.get(m.group(1), m.group(1))} aktualizována na verzi {m.group(2)} ({int(m.group(3)):,} signatur)".replace(",", " ")
+        return tr('⬆ {v0} aktualizována na verzi {v1} ({v2:,} signatur)').format(v0=clamav.DB_LABELS.get(m.group(1), m.group(1)), v1=m.group(2), v2=int(m.group(3))).replace(",", i18n.thousands())
     if "Downloading" in l or "Retrieving" in l:
         return "⬇ " + l
     if "ERROR" in l or "WARNING" in l:
         return "⚠ " + l
     if "Database test passed" in l:
-        return "✔ Test databáze prošel"
+        return tr('✔ Test databáze prošel')
     return l
 
 
@@ -79,7 +81,7 @@ def _ver(v):
 
 def download_and_install(info, progress=None):
     if not info.get("asset_url"):
-        return False, "Pro tuto distribuci není v release připraven balíček."
+        return False, tr('Pro tuto distribuci není v release připraven balíček.')
     tmpdir = tempfile.mkdtemp(prefix="strazce-update-")
     dest = os.path.join(tmpdir, info["asset_name"])
     try:
@@ -96,10 +98,10 @@ def download_and_install(info, progress=None):
                 if progress and total:
                     progress(int(done * 100 / total))
     except Exception as e:
-        return False, f"Stažení selhalo: {e}"
+        return False, tr('Stažení selhalo: {e}').format(e=e)
     os.chmod(tmpdir, 0o755)
     os.chmod(dest, 0o644)
     ok, msg = system.run_helper(["install-package", dest])
     database.log("update", "success" if ok else "warning",
-                 f"Aktualizace aplikace na {info['version']}" + ("" if ok else " selhala"), msg[-2000:])
+                 tr('Aktualizace aplikace na {version}').format(version=info['version']) + ("" if ok else " selhala"), msg[-2000:])
     return ok, msg

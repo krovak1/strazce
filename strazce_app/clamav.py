@@ -10,6 +10,7 @@ import functools
 import glob
 
 from .config import SIGNATURES_DIR
+from .i18n import tr
 
 DEFAULT_DB_DIR = "/var/lib/clamav"
 
@@ -20,9 +21,9 @@ SOCKET_GUESSES = ["/run/clamav/clamd.ctl", "/var/run/clamav/clamd.ctl", "/run/cl
                   "/var/run/clamd.scan/clamd.sock", "/run/clamav/clamd.sock", "/tmp/clamd.socket"]
 
 DB_LABELS = {
-    "main": "Hlavní databáze",
-    "daily": "Denní aktualizace",
-    "bytecode": "Bytecode (chytré detekce)",
+    "main": tr('Hlavní databáze'),
+    "daily": tr('Denní aktualizace'),
+    "bytecode": tr('Bytecode (chytré detekce)'),
 }
 
 
@@ -74,7 +75,7 @@ INSTALL_HINT = {
     "fedora": "sudo dnf install clamav clamd clamav-update",
     "debian": "sudo apt install clamav clamav-daemon clamav-freshclam",
     "arch": "sudo pacman -S clamav",
-    "other": "Nainstalujte balíčky ClamAV (clamav, clamd, freshclam) z vaší distribuce.",
+    "other": tr('Nainstalujte balíčky ClamAV (clamav, clamd, freshclam) z vaší distribuce.'),
 }
 
 
@@ -166,7 +167,7 @@ def database_info():
                     n = sum(1 for ln in f if ln.strip() and not ln.startswith(b"#"))
             except OSError:
                 n = 0
-            result.append({"name": base, "label": f"Třetí strana: {name}", "file": name,
+            result.append({"name": base, "label": tr('Třetí strana: {name}').format(name=name), "file": name,
                            "version": None, "signatures": n, "build_time": time.ctime(mtime),
                            "ts": mtime, "official": False})
             if ext not in (".ign2", ".fp", ".sfp"):
@@ -303,7 +304,7 @@ class Clamd:
 
     def _connect(self):
         if not self.address:
-            raise ClamdError("clamd není nakonfigurován")
+            raise ClamdError(tr('clamd není nakonfigurován'))
         kind, addr = self.address
         if kind == "unix":
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -324,7 +325,7 @@ class Clamd:
             try:
                 b = s.recv(4096)
             except socket.timeout:
-                raise ClamdError("clamd neodpověděl včas")
+                raise ClamdError(tr('clamd neodpověděl včas'))
             if not b:
                 break
             chunks.append(b)
@@ -422,7 +423,7 @@ def clamd_selftest(force=False):
         return _TRANSPORT["mode"]
     _TRANSPORT.update(mode=None, error=None, ts=time.time())
     if not Clamd(timeout=3).ping():
-        _TRANSPORT["error"] = "clamd neodpovídá"
+        _TRANSPORT["error"] = tr('clamd neodpovídá')
         return None
     fd, p = tempfile.mkstemp(prefix="strazce-autotest-", suffix=".com")
     try:
@@ -526,38 +527,38 @@ def describe_signature(sig):
     s = sig.replace(".UNOFFICIAL", "")
     parts = s.split(".")
     platforms = {"Win": "Windows", "Unix": "Linux/Unix", "Osx": "macOS", "Andr": "Android",
-                 "Doc": "dokumenty", "Xls": "Excel", "Pdf": "PDF", "Html": "web", "Js": "JavaScript",
-                 "Email": "e-mail", "Multios": "více systémů", "Java": "Java", "Php": "PHP",
-                 "Txt": "text", "Img": "obrázky", "Archive": "archivy", "Ios": "iOS", "Py": "Python"}
-    kinds = {"Trojan": "Trojský kůň", "Virus": "Virus", "Worm": "Červ", "Ransomware": "Ransomware (vyděračský)",
-             "Downloader": "Stahovač škodlivého kódu", "Exploit": "Exploit (zneužití chyby)",
-             "Phishing": "Phishing (podvodná stránka/e-mail)", "Adware": "Adware (reklamy)",
-             "Spyware": "Spyware (sledování)", "Backdoor": "Zadní vrátka", "Coinminer": "Těžař kryptoměn",
-             "Malware": "Škodlivý software", "Packed": "Podezřele zabalený program", "Dropper": "Dropper",
-             "Keylogger": "Keylogger (zaznamenávání kláves)", "Rootkit": "Rootkit", "Tool": "Nástroj",
-             "Test": "Testovací soubor (neškodný)", "Macro": "Makro", "Joke": "Vtip (neškodný)",
-             "Infostealer": "Krádež údajů", "Webshell": "Webshell"}
+                 "Doc": tr('dokumenty'), "Xls": "Excel", "Pdf": "PDF", "Html": "web", "Js": "JavaScript",
+                 "Email": "e-mail", "Multios": tr('více systémů'), "Java": "Java", "Php": "PHP",
+                 "Txt": "text", "Img": tr('obrázky'), "Archive": tr('archivy'), "Ios": "iOS", "Py": "Python"}
+    kinds = {"Trojan": tr('Trojský kůň'), "Virus": "Virus", "Worm": tr('Červ'), "Ransomware": tr('Ransomware (vyděračský)'),
+             "Downloader": tr('Stahovač škodlivého kódu'), "Exploit": tr('Exploit (zneužití chyby)'),
+             "Phishing": tr('Phishing (podvodná stránka/e-mail)'), "Adware": "Adware (reklamy)",
+             "Spyware": tr('Spyware (sledování)'), "Backdoor": tr('Zadní vrátka'), "Coinminer": tr('Těžař kryptoměn'),
+             "Malware": tr('Škodlivý software'), "Packed": tr('Podezřele zabalený program'), "Dropper": "Dropper",
+             "Keylogger": tr('Keylogger (zaznamenávání kláves)'), "Rootkit": "Rootkit", "Tool": tr('Nástroj'),
+             "Test": tr('Testovací soubor (neškodný)'), "Macro": tr('Makro'), "Joke": tr('Vtip (neškodný)'),
+             "Infostealer": tr('Krádež údajů'), "Webshell": "Webshell"}
     if s.startswith("PUA."):
-        return "Potenciálně nechtěná aplikace"
+        return tr('Potenciálně nechtěná aplikace')
     if s.startswith("Heuristics.Encrypted"):
-        return "Šifrovaný soubor – nelze zkontrolovat obsah"
+        return tr('Šifrovaný soubor – nelze zkontrolovat obsah')
     if s.startswith("Heuristics.OLE2.ContainsMacros"):
-        return "Dokument obsahuje makra"
+        return tr('Dokument obsahuje makra')
     if s.startswith("Heuristics.Broken"):
-        return "Poškozený spustitelný soubor"
+        return tr('Poškozený spustitelný soubor')
     if s.startswith("Heuristics.Limits"):
-        return "Soubor překročil limity kontroly"
+        return tr('Soubor překročil limity kontroly')
     if s.startswith("Heuristics.Phishing"):
-        return "Podezření na phishing"
+        return tr('Podezření na phishing')
     if s.startswith("Heuristics"):
-        return "Heuristická detekce (podezřelé chování)"
+        return tr('Heuristická detekce (podezřelé chování)')
     if "eicar" in s.lower():
-        return "Testovací soubor EICAR (neškodný)"
+        return tr('Testovací soubor EICAR (neškodný)')
     if len(parts) >= 2:
         plat = platforms.get(parts[0], parts[0])
         kind = kinds.get(parts[1], parts[1])
         return f"{kind} – {plat}"
-    return "Škodlivý kód"
+    return tr('Škodlivý kód')
 
 
 def severity(sig):

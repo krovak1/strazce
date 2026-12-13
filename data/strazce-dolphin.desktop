@@ -9,21 +9,25 @@ X-KDE-StartupNotify=false
 Icon=strazce
 
 [Desktop Action scan]
-Name=Zkontrolovat na viry
+Name=Scan for viruses
+Name[cs]=Zkontrolovat na viry
 Icon=strazce
 Exec=strazce --scan-path %F
 
 [Desktop Action quarantine]
-Name=Přesunout do karantény
+Name=Move to quarantine
+Name[cs]=Přesunout do karantény
 Icon=security-low
 Exec=strazce --quarantine %F
 
 [Desktop Action allow]
-Name=Povolit (falešný poplach)
+Name=Allow (false alarm)
+Name[cs]=Povolit (falešný poplach)
 Icon=security-high
 Exec=strazce --allow %F
 
 [Desktop Action block]
-Name=Označit jako škodlivé
+Name=Mark as malicious
+Name[cs]=Označit jako škodlivé
 Icon=dialog-warning
 Exec=strazce --block %F

@@ -3,10 +3,11 @@ import json
 import os
 import copy
 import threading
+from .i18n import tr
 
 APP_NAME = "Strážce"
 APP_ID = "strazce"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 GITHUB_REPO = "krovak1/strazce"
 
 HOME = os.path.expanduser("~")
@@ -49,22 +50,22 @@ DOCUMENTS = _xdg_dir("DOCUMENTS", ["Dokumenty", "Documents"])
 # Úrovně ochrany pro BFU – každá je sada přepínačů clamscan
 PROTECTION_LEVELS = {
     "standard": {
-        "label": "Standardní",
-        "desc": "Viry, trojské koně, phishing. Nejméně falešných poplachů.",
+        "label": tr('Standardní'),
+        "desc": tr('Viry, trojské koně, phishing. Nejméně falešných poplachů.'),
         "opts": {"detect_pua": False, "heuristic_alerts": True, "alert_macros": False,
                  "alert_encrypted": False, "alert_broken": False, "alert_exceeds_max": False,
                  "phishing_ssl": False, "phishing_cloak": False, "scan_image_fuzzy": True},
     },
     "high": {
-        "label": "Zvýšená",
-        "desc": "Navíc potenciálně nechtěné aplikace (adware, toolbary) a dokumenty s makry.",
+        "label": tr('Zvýšená'),
+        "desc": tr('Navíc potenciálně nechtěné aplikace (adware, toolbary) a dokumenty s makry.'),
         "opts": {"detect_pua": True, "heuristic_alerts": True, "alert_macros": True,
                  "alert_encrypted": False, "alert_broken": False, "alert_exceeds_max": False,
                  "phishing_ssl": True, "phishing_cloak": True, "scan_image_fuzzy": True},
     },
     "max": {
-        "label": "Maximální",
-        "desc": "Paranoidní režim: hlásí i šifrované archivy, poškozené programy a soubory, které nešly celé zkontrolovat.",
+        "label": tr('Maximální'),
+        "desc": tr('Paranoidní režim: hlásí i šifrované archivy, poškozené programy a soubory, které nešly celé zkontrolovat.'),
         "opts": {"detect_pua": True, "heuristic_alerts": True, "alert_macros": True,
                  "alert_encrypted": True, "alert_broken": True, "alert_exceeds_max": True,
                  "phishing_ssl": True, "phishing_cloak": True, "scan_image_fuzzy": True},
@@ -73,6 +74,7 @@ PROTECTION_LEVELS = {
 
 DEFAULTS = {
     "theme": "dark",
+    "language": "auto",
     "protection_level": "standard",
     "custom_level": False,          # True = uživatel si přepínače upravil ručně
     "engine_opts": dict(PROTECTION_LEVELS["standard"]["opts"]),

@@ -7,6 +7,7 @@ import time
 
 from .clamav import run, distro_family, systemctl_state
 from . import firewall, dns
+from .i18n import tr
 
 
 def security_updates():
@@ -139,80 +140,80 @@ def collect(c, av_status, fw_snap=None, overall_state="ok"):
     av_ok = overall_state in ("ok",) or (av_status and av_status["installed"]["clamscan"] and
                                          (av_status["db_age"] or 99) <= c.get("db_warn_days") and
                                          c.get("realtime_enabled"))
-    add("antivirus", "Antivirová ochrana", bool(av_ok), 20,
-        "Databáze je aktuální a ochrana v reálném čase běží." if av_ok else "Ochrana není kompletní – viz Přehled.",
-        "overview", "Zobrazit", "danger", partial=10 if av_status and av_status["installed"]["clamscan"] else 0)
+    add("antivirus", tr('Antivirová ochrana'), bool(av_ok), 20,
+        tr('Databáze je aktuální a ochrana v reálném čase běží.') if av_ok else tr('Ochrana není kompletní – viz Přehled.'),
+        "overview", tr('Zobrazit'), "danger", partial=10 if av_status and av_status["installed"]["clamscan"] else 0)
 
     fw = fw_snap or firewall.snapshot()
     add("firewall", "Firewall", fw["running"], 15,
-        "Firewall chrání počítač před nevyžádanými spojeními." if fw["running"]
-        else ("Firewall je vypnutý." if fw["installed"] else "Firewall není nainstalovaný."),
-        "fw_setup", "Zapnout", "danger")
+        tr('Firewall chrání počítač před nevyžádanými spojeními.') if fw["running"]
+        else (tr('Firewall je vypnutý.') if fw["installed"] else tr('Firewall není nainstalovaný.')),
+        "fw_setup", tr('Zapnout'), "danger")
 
     if fw["running"]:
         unknown = [cn["name"] for cn in fw["connections"] if not cn["zone"]]
-        add("netprofile", "Profil aktuální sítě", not unknown, 5,
-            "Všechny sítě mají nastavený profil." if not unknown
-            else f"Síť „{unknown[0]}“ nemá určený profil (Domácí / Veřejná).", "fw_profile", "Nastavit")
+        add("netprofile", tr('Profil aktuální sítě'), not unknown, 5,
+            tr('Všechny sítě mají nastavený profil.') if not unknown
+            else tr('Síť „{v0}“ nemá určený profil (Domácí / Veřejná).').format(v0=unknown[0]), "fw_profile", tr('Nastavit'))
         open_wifi = [cn["name"] for cn in fw["connections"] if cn.get("wifi_security") == ""]
         if open_wifi:
-            add("openwifi", "Nezabezpečená Wi-Fi", False, 0,
-                f"Síť „{open_wifi[0]}“ není šifrovaná – ostatní mohou vidět váš provoz. Používejte jen HTTPS stránky.",
+            add("openwifi", tr('Nezabezpečená Wi-Fi'), False, 0,
+                tr('Síť „{v0}“ není šifrovaná – ostatní mohou vidět váš provoz. Používejte jen HTTPS stránky.').format(v0=open_wifi[0]),
                 None, None, "warn")
 
     upd = security_updates()
     if upd is None:
-        add("updates", "Bezpečnostní aktualizace", True, 15, "Stav aktualizací nelze zjistit – aktualizujte systém pravidelně.",
+        add("updates", tr('Bezpečnostní aktualizace'), True, 15, tr('Stav aktualizací nelze zjistit – aktualizujte systém pravidelně.'),
             level="info")
     else:
-        add("updates", "Bezpečnostní aktualizace", upd == 0, 15,
-            "Systém je aktuální." if upd == 0 else f"Čeká {upd} bezpečnostních aktualizací.",
-            "sec_updates", "Nainstalovat", "danger" if upd > 5 else "warn", partial=8 if upd <= 3 else 0)
+        add("updates", tr('Bezpečnostní aktualizace'), upd == 0, 15,
+            tr('Systém je aktuální.') if upd == 0 else tr('Čeká {upd} bezpečnostních aktualizací.').format(upd=upd),
+            "sec_updates", tr('Nainstalovat'), "danger" if upd > 5 else "warn", partial=8 if upd <= 3 else 0)
 
     au = auto_updates_enabled()
-    add("autoupdates", "Automatické aktualizace systému", au, 5,
-        "Bezpečnostní opravy se instalují samy." if au else "Opravy systému se neinstalují automaticky.",
-        "auto_updates" if distro_family() in ("fedora", "debian") else None, "Zapnout")
+    add("autoupdates", tr('Automatické aktualizace systému'), au, 5,
+        tr('Bezpečnostní opravy se instalují samy.') if au else tr('Opravy systému se neinstalují automaticky.'),
+        "auto_updates" if distro_family() in ("fedora", "debian") else None, tr('Zapnout'))
 
     sb = secure_boot()
     if sb is not None:
-        add("secureboot", "Zabezpečené spouštění (Secure Boot)", sb, 5,
-            "Při startu se ověřuje, že systém nikdo nepodvrhl." if sb
-            else "Secure Boot je vypnutý. Zapíná se v nastavení UEFI (BIOS) počítače.", None, None, "info")
+        add("secureboot", tr('Zabezpečené spouštění (Secure Boot)'), sb, 5,
+            tr('Při startu se ověřuje, že systém nikdo nepodvrhl.') if sb
+            else tr('Secure Boot je vypnutý. Zapíná se v nastavení UEFI (BIOS) počítače.'), None, None, "info")
 
     enc = disk_encrypted()
     if enc is not None:
-        add("encryption", "Šifrování disku", enc, 10,
-            "Data jsou při ztrátě nebo krádeži počítače chráněná." if enc
-            else "Disk není šifrovaný – při krádeži notebooku lze data přečíst. Šifrování se zapíná při instalaci systému.",
+        add("encryption", tr('Šifrování disku'), enc, 10,
+            tr('Data jsou při ztrátě nebo krádeži počítače chráněná.') if enc
+            else tr('Disk není šifrovaný – při krádeži notebooku lze data přečíst. Šifrování se zapíná při instalaci systému.'),
             None, None, "info")
 
     ssh = ssh_server_running()
-    add("ssh", "Vzdálený přístup (SSH server)", not ssh, 5,
-        "SSH server neběží." if not ssh else "Na počítači běží SSH server – pokud se k němu nepřipojujete na dálku, vypněte ho.",
-        "ssh_disable", "Vypnout")
+    add("ssh", tr('Vzdálený přístup (SSH server)'), not ssh, 5,
+        tr('SSH server neběží.') if not ssh else tr('Na počítači běží SSH server – pokud se k němu nepřipojujete na dálku, vypněte ho.'),
+        "ssh_disable", tr('Vypnout'))
 
     sl = screen_lock()
     if sl is not None:
-        add("screenlock", "Automatické zamykání obrazovky", sl, 5,
-            "Obrazovka se při nečinnosti zamkne." if sl else "Obrazovka se sama nezamyká.", "screen_lock", "Zapnout")
+        add("screenlock", tr('Automatické zamykání obrazovky'), sl, 5,
+            tr('Obrazovka se při nečinnosti zamkne.') if sl else tr('Obrazovka se sama nezamyká.'), "screen_lock", tr('Zapnout'))
 
     pg = c.get("privacy_guard")
-    add("privacy", "Hlídání kamery a mikrofonu", bool(pg), 5,
-        "Dostanete upozornění, když aplikace zapne kameru nebo mikrofon." if pg else "Hlídání je vypnuté.",
-        "privacy_on", "Zapnout")
+    add("privacy", tr('Hlídání kamery a mikrofonu'), bool(pg), 5,
+        tr('Dostanete upozornění, když aplikace zapne kameru nebo mikrofon.') if pg else tr('Hlídání je vypnuté.'),
+        "privacy_on", tr('Zapnout'))
 
     dk = dns.current_key()
-    add("dns", "Bezpečné DNS", dk != "auto", 5,
-        f"Používáte {dns.BY_KEY.get(dk, {}).get('name', dk)}." if dk != "auto"
-        else "DNS od poskytovatele neblokuje podvodné stránky ani reklamy.", "dns", "Vybrat")
+    add("dns", tr('Bezpečné DNS'), dk != "auto", 5,
+        tr('Používáte {v0}.').format(v0=dns.BY_KEY.get(dk, {}).get('name', dk)) if dk != "auto"
+        else tr('DNS od poskytovatele neblokuje podvodné stránky ani reklamy.'), "dns", tr('Vybrat'))
 
     spy = c.get("spy_last") or {}
     ts, high = spy.get("ts"), spy.get("high", 0)
     fresh = ts and time.time() - ts < 14 * 86400
-    add("spyware", "Kontrola spywaru a rootkitů", bool(fresh and not high), 10,
-        ("Žádné nálezy." if not high else f"Nalezeno {high} podezřelých položek.") if ts
-        else "Kontrola ještě neproběhla.", "spy_scan", "Zkontrolovat", "danger" if high else "warn",
+    add("spyware", tr('Kontrola spywaru a rootkitů'), bool(fresh and not high), 10,
+        (tr('Žádné nálezy.') if not high else tr('Nalezeno {high} podezřelých položek.').format(high=high)) if ts
+        else tr('Kontrola ještě neproběhla.'), "spy_scan", tr('Zkontrolovat'), "danger" if high else "warn",
         partial=5 if ts and not fresh and not high else 0)
 
     mx = sum(i["max"] for i in items) or 1

@@ -9,6 +9,7 @@ from .config import SIGNATURES_DIR
 from .clamav import which, run
 from . import database, system
 from .quarantine import sha256_file
+from .i18n import tr
 
 ALLOW_FILE = os.path.join(SIGNATURES_DIR, "strazce-povolene.sfp")
 IGNORE_FILE = os.path.join(SIGNATURES_DIR, "strazce-ignorovane.ign2")
@@ -54,7 +55,7 @@ def allow_file(path, note=None):
     lines = [l for l in _read(ALLOW_FILE) if not l.startswith(h + ":")]
     lines.append(f"{h}:{size}:{_safe_name(note or os.path.basename(path))}")
     _write(ALLOW_FILE, lines)
-    database.log("system", "info", f"Soubor povolen: {os.path.basename(path)}", h)
+    database.log("system", "info", tr('Soubor povolen: {v0}').format(v0=os.path.basename(path)), h)
     return h
 
 
@@ -85,7 +86,7 @@ def ignore_signature(sig):
     if sig not in lines:
         lines.append(sig)
         _write(IGNORE_FILE, lines)
-        database.log("system", "info", f"Detekce ignorována: {sig}")
+        database.log("system", "info", tr('Detekce ignorována: {sig}').format(sig=sig))
 
 
 def ignored():
@@ -107,7 +108,7 @@ def block_file(path, name=None):
     lines = [l for l in _read(BLOCK_FILE) if not l.startswith(h + ":")]
     lines.append(f"{h}:{size}:{sig}")
     _write(BLOCK_FILE, lines)
-    database.log("system", "warning", f"Soubor označen jako škodlivý: {os.path.basename(path)}", h)
+    database.log("system", "warning", tr('Soubor označen jako škodlivý: {v0}').format(v0=os.path.basename(path)), h)
     return sig
 
 
@@ -130,7 +131,7 @@ def validate(path):
     """Ověří, že ClamAV soubor signatur dokáže načíst."""
     exe = which("clamscan")
     if not exe:
-        return False, "clamscan nenalezen"
+        return False, tr('clamscan nenalezen')
     with tempfile.NamedTemporaryFile(prefix="strazce-test-", delete=True) as t:
         t.write(b"strazce")
         t.flush()
@@ -144,13 +145,13 @@ def validate(path):
 def import_file(path):
     ext = os.path.splitext(path)[1].lower()
     if ext not in IMPORT_EXT:
-        return False, "Nepodporovaný typ souboru"
+        return False, tr('Nepodporovaný typ souboru')
     ok, msg = validate(path)
     if not ok:
-        return False, "ClamAV soubor odmítl: " + msg
+        return False, tr('ClamAV soubor odmítl: ') + msg
     dest = os.path.join(SIGNATURES_DIR, os.path.basename(path))
     shutil.copy2(path, dest)
-    database.log("update", "success", f"Importována databáze signatur: {os.path.basename(path)}")
+    database.log("update", "success", tr('Importována databáze signatur: {v0}').format(v0=os.path.basename(path)))
     return True, dest
 
 
@@ -176,5 +177,5 @@ def sync_to_system():
     """Zkopíruje vlastní signatury do systémové databáze, aby je používal i clamd a ochrana při přístupu."""
     ok, msg = system.run_helper(["sync-signatures", SIGNATURES_DIR])
     if ok:
-        database.log("update", "success", "Vlastní signatury aktivovány i pro systémovou ochranu")
+        database.log("update", "success", tr('Vlastní signatury aktivovány i pro systémovou ochranu'))
     return ok, msg

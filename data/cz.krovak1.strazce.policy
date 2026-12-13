@@ -6,10 +6,10 @@
   <vendor_url>https://github.com/krovak1/strazce</vendor_url>
   <icon_name>strazce</icon_name>
   <action id="cz.krovak1.strazce.helper">
-    <description>Správa antivirové ochrany</description>
+    <description>Manage antivirus protection</description>
     <description xml:lang="cs">Správa antivirové ochrany</description>
-    <message>Strážce potřebuje oprávnění správce pro správu antivirové ochrany</message>
-    <message xml:lang="cs">Strážce potřebuje oprávnění správce pro správu antivirové ochrany (aktualizace, služby ClamAV, karanténa systémových souborů)</message>
+    <message>Strážce needs administrator rights to manage protection (updates, ClamAV services, firewall, quarantine of system files)</message>
+    <message xml:lang="cs">Strážce potřebuje oprávnění správce pro správu antivirové ochrany (aktualizace, služby ClamAV, firewall, karanténa systémových souborů)</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

@@ -5,15 +5,16 @@ import os
 import re
 
 from .clamav import which, run
+from .i18n import tr
 
 # Profily sítí, jak je vidí uživatel → zóny firewalld
 PROFILES = {
-    "home": {"zone": "home", "label": "Domácí síť", "icon": "home",
-             "desc": "Doma nebo u známých. Fungují sdílené složky, tiskárny a propojení s telefonem."},
-    "work": {"zone": "work", "label": "Pracovní síť", "icon": "monitor",
-             "desc": "V práci nebo ve škole. Tiskárny fungují, sdílení je omezené."},
-    "public": {"zone": "public", "label": "Veřejná síť", "icon": "lock",
-               "desc": "Kavárna, hotel, letiště, vlak. Počítač je pro ostatní v síti neviditelný."},
+    "home": {"zone": "home", "label": tr('Domácí síť'), "icon": "home",
+             "desc": tr('Doma nebo u známých. Fungují sdílené složky, tiskárny a propojení s telefonem.')},
+    "work": {"zone": "work", "label": tr('Pracovní síť'), "icon": "monitor",
+             "desc": tr('V práci nebo ve škole. Tiskárny fungují, sdílení je omezené.')},
+    "public": {"zone": "public", "label": tr('Veřejná síť'), "icon": "lock",
+               "desc": tr('Kavárna, hotel, letiště, vlak. Počítač je pro ostatní v síti neviditelný.')},
 }
 SHELTER_ZONE = "drop"
 ZONE_TO_PROFILE = {v["zone"]: k for k, v in PROFILES.items()}
@@ -27,36 +28,36 @@ RECOMMENDED = {
 
 # Katalog „aplikací a služeb“ srozumitelně: firewalld služby + náhradní porty
 CATALOG = [
-    {"key": "samba", "name": "Sdílení souborů (Samba / Windows síť)", "icon": "folder",
-     "desc": "Ostatní počítače v síti mohou otevřít vaše sdílené složky.", "services": ["samba"],
+    {"key": "samba", "name": tr('Sdílení souborů (Samba / Windows síť)'), "icon": "folder",
+     "desc": tr('Ostatní počítače v síti mohou otevřít vaše sdílené složky.'), "services": ["samba"],
      "ports": ["139/tcp", "445/tcp", "137/udp", "138/udp"], "detect": ["smbd"]},
-    {"key": "printers", "name": "Tiskárny a skenery v síti", "icon": "file",
-     "desc": "Vyhledání síťových tiskáren a skenerů.", "services": ["ipp-client", "mdns"],
+    {"key": "printers", "name": tr('Tiskárny a skenery v síti'), "icon": "file",
+     "desc": tr('Vyhledání síťových tiskáren a skenerů.'), "services": ["ipp-client", "mdns"],
      "ports": ["631/udp", "5353/udp"], "detect": []},
-    {"key": "kdeconnect", "name": "Propojení s telefonem (KDE Connect / GSConnect)", "icon": "usb",
-     "desc": "Přenos souborů, oznámení a schránky mezi telefonem a počítačem.", "services": ["kdeconnect"],
+    {"key": "kdeconnect", "name": tr('Propojení s telefonem (KDE Connect / GSConnect)'), "icon": "usb",
+     "desc": tr('Přenos souborů, oznámení a schránky mezi telefonem a počítačem.'), "services": ["kdeconnect"],
      "ports": ["1714-1764/tcp", "1714-1764/udp"], "detect": ["kdeconnectd", "gsconnect"]},
-    {"key": "dlna", "name": "Mediální server (DLNA, Jellyfin, Plex)", "icon": "monitor",
-     "desc": "Televize a přehrávače v síti mohou přehrávat vaše filmy a hudbu.",
+    {"key": "dlna", "name": tr('Mediální server (DLNA, Jellyfin, Plex)'), "icon": "monitor",
+     "desc": tr('Televize a přehrávače v síti mohou přehrávat vaše filmy a hudbu.'),
      "services": ["minidlna", "jellyfin", "plex"], "ports": ["8200/tcp", "1900/udp", "8096/tcp", "32400/tcp"],
      "detect": ["minidlnad", "jellyfin", "Plex Media Server", "gerbera", "rygel"]},
-    {"key": "steam", "name": "Steam – streamování her a přenosy v síti", "icon": "play",
-     "desc": "Remote Play a rychlé kopírování her mezi počítači doma.", "services": ["steam-streaming"],
+    {"key": "steam", "name": tr('Steam – streamování her a přenosy v síti'), "icon": "play",
+     "desc": tr('Remote Play a rychlé kopírování her mezi počítači doma.'), "services": ["steam-streaming"],
      "ports": ["27031-27036/udp", "27036-27037/tcp"], "detect": ["steam"]},
-    {"key": "syncthing", "name": "Synchronizace souborů (Syncthing)", "icon": "update",
-     "desc": "Synchronizace složek mezi vašimi zařízeními.", "services": ["syncthing"],
+    {"key": "syncthing", "name": tr('Synchronizace souborů (Syncthing)'), "icon": "update",
+     "desc": tr('Synchronizace složek mezi vašimi zařízeními.'), "services": ["syncthing"],
      "ports": ["22000/tcp", "22000/udp", "21027/udp"], "detect": ["syncthing"]},
-    {"key": "rdp", "name": "Vzdálená plocha (RDP / VNC)", "icon": "monitor",
-     "desc": "Ovládání tohoto počítače na dálku z jiného zařízení.", "services": ["rdp", "vnc-server"],
+    {"key": "rdp", "name": tr('Vzdálená plocha (RDP / VNC)'), "icon": "monitor",
+     "desc": tr('Ovládání tohoto počítače na dálku z jiného zařízení.'), "services": ["rdp", "vnc-server"],
      "ports": ["3389/tcp", "5900-5903/tcp"], "detect": ["xrdp", "krdpserver", "gnome-remote-desktop", "x11vnc", "krfb", "wayvnc"]},
-    {"key": "ssh", "name": "Vzdálený terminál (SSH)", "icon": "cpu",
-     "desc": "Přihlášení do příkazové řádky z jiného počítače. Běžný uživatel ho nepotřebuje.",
+    {"key": "ssh", "name": tr('Vzdálený terminál (SSH)'), "icon": "cpu",
+     "desc": tr('Přihlášení do příkazové řádky z jiného počítače. Běžný uživatel ho nepotřebuje.'),
      "services": ["ssh"], "ports": ["22/tcp"], "detect": ["sshd"]},
-    {"key": "web", "name": "Webový server", "icon": "external",
-     "desc": "Webové stránky nebo aplikace běžící na tomto počítači.", "services": ["http", "https"],
+    {"key": "web", "name": tr('Webový server'), "icon": "external",
+     "desc": tr('Webové stránky nebo aplikace běžící na tomto počítači.'), "services": ["http", "https"],
      "ports": ["80/tcp", "443/tcp"], "detect": ["httpd", "nginx", "apache2", "caddy"]},
-    {"key": "minecraft", "name": "Herní server Minecraft", "icon": "play",
-     "desc": "Hraní s ostatními na serveru spuštěném na tomto počítači.", "services": ["minecraft"],
+    {"key": "minecraft", "name": tr('Herní server Minecraft'), "icon": "play",
+     "desc": tr('Hraní s ostatními na serveru spuštěném na tomto počítači.'), "services": ["minecraft"],
      "ports": ["25565/tcp", "25565/udp"], "detect": []},
 ]
 CATALOG_BY_KEY = {c["key"]: c for c in CATALOG}

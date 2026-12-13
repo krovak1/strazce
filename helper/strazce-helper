@@ -5,10 +5,14 @@ set -u
 export LC_ALL=C.UTF-8
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-die() { echo "CHYBA: $*" >&2; exit 2; }
+# Jazyk výpisů: první argument --lang=en (pkexec maže proměnné prostředí)
+HL=cs
+if [[ "${1:-}" == --lang=* ]]; then HL=${1#--lang=}; shift; fi
+m() { if [ "$HL" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+die() { echo "$(m CHYBA ERROR): $*" >&2; exit 2; }
 log() { echo ">> $*"; }
 
-[ "$(id -u)" -eq 0 ] || die "Musí běžet jako root (pkexec)."
+[ "$(id -u)" -eq 0 ] || die "$(m "Musí běžet jako root (pkexec)." "Must run as root (pkexec).")"
 
 # ---------------------------------------------------------------- detekce distribuce
 . /etc/os-release 2>/dev/null || true
@@ -79,17 +83,17 @@ install_upstream() {
   local arch ext url tmp
   arch=$(uname -m)
   case "$FAM" in fedora|suse) ext=rpm ;; debian) ext=deb ;; *) command -v rpm >/dev/null && ext=rpm || ext=deb ;; esac
-  command -v curl >/dev/null || die "Chybí curl."
-  log "Stahuji oficiální ClamAV z GitHubu (Cisco-Talos)…"
+  command -v curl >/dev/null || die "$(m "Chybí curl." "curl is missing.")"
+  log "$(m "Stahuji oficiální ClamAV z GitHubu (Cisco-Talos)…" "Downloading official ClamAV from GitHub (Cisco-Talos)…")"
   url=$(curl -fsSL https://api.github.com/repos/Cisco-Talos/clamav/releases/latest | python3 -c "
 import sys, json
 a = [x['browser_download_url'] for x in json.load(sys.stdin).get('assets', [])
      if x['name'].endswith('.linux.$arch.$ext')]
 print(a[0] if a else '')")
-  [ -n "$url" ] || die "Oficiální balíček pro $arch/$ext nenalezen."
+  [ -n "$url" ] || die "$(m "Oficiální balíček pro $arch/$ext nenalezen." "Official package for $arch/$ext not found.")"
   tmp=$(mktemp -d)
-  curl -fL --retry 3 -o "$tmp/clamav.$ext" "$url" || die "Stažení selhalo."
-  log "Instaluji $(basename "$url")…"
+  curl -fL --retry 3 -o "$tmp/clamav.$ext" "$url" || die "$(m "Stažení selhalo." "Download failed.")"
+  log "$(m "Instaluji $(basename "$url")…" "Installing $(basename "$url")…")"
   case "$ext" in
     rpm) dnf install -y "$tmp/clamav.$ext" 2>&1 || rpm -Uvh "$tmp/clamav.$ext" 2>&1 ;;
     deb) DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp/clamav.$ext" 2>&1 || dpkg -i "$tmp/clamav.$ext" 2>&1 ;;
@@ -116,7 +120,7 @@ print(a[0] if a else '')")
   done
   systemctl daemon-reload
   command -v clamscan >/dev/null || [ -x /usr/local/bin/clamscan ] || die "Instalace ClamAV selhala."
-  log "Oficiální ClamAV nainstalován."
+  log "$(m "Oficiální ClamAV nainstalován." "Official ClamAV installed.")"
 }
 
 install_pkgs() {
@@ -128,7 +132,7 @@ install_pkgs() {
     *) false ;;
   esac
   if ! command -v clamscan >/dev/null && [ ! -x /usr/local/bin/clamscan ]; then
-    log "Balíček z distribuce se nepodařilo nainstalovat – zkouším oficiální vydání."
+    log "$(m "Balíček z distribuce se nepodařilo nainstalovat – zkouším oficiální vydání." "The distribution package could not be installed – trying the official release.")"
     install_upstream
   fi
 }
@@ -146,11 +150,11 @@ run_freshclam() {
 }
 
 do_install() {
-  log "Instaluji antivirové jádro ClamAV ($FAM)…"
+  log "$(m "Instaluji antivirové jádro ClamAV ($FAM)…" "Installing the ClamAV antivirus engine ($FAM)…")"
   install_pkgs
   DB=$(db_dir)
   if ! ls "$DB"/main.c?d "$DB"/daily.c?d >/dev/null 2>&1; then
-    log "Stahuji virovou databázi (první stažení má cca 250 MB)…"
+    log "$(m "Stahuji virovou databázi (první stažení má cca 250 MB)…" "Downloading the virus database (the first download is about 250 MB)…")"
     run_freshclam
   fi
 }
@@ -158,14 +162,14 @@ do_install() {
 do_fresh_enable() {
   uncomment_example "$(fresh_conf)"
   fu=$(fresh_unit)
-  [ -n "$fu" ] || die "Služba freshclam není nainstalována."
+  [ -n "$fu" ] || die "$(m "Služba freshclam není nainstalována." "The freshclam service is not installed.")"
   # alespoň 12 kontrol denně
   set_conf "$(fresh_conf)" Checks 12
-  systemctl enable --now "$fu" && log "Automatické aktualizace zapnuty ($fu)."
+  systemctl enable --now "$fu" && log "$(m "Automatické aktualizace zapnuty ($fu)." "Automatic updates turned on ($fu).")"
 }
 
 do_setup_clamd() {
-  log "Připravuji službu clamd (rychlé skenování a ochrana v reálném čase)…"
+  log "$(m "Připravuji službu clamd (rychlé skenování a ochrana v reálném čase)…" "Preparing the clamd service (fast scanning and real-time protection)…")"
   systemctl daemon-reload
   [ -n "$(clamd_unit)" ] || { install_pkgs; systemctl daemon-reload; }
   CONF=$(clamd_conf)
@@ -191,12 +195,12 @@ do_setup_clamd() {
   fi
   DB=$(db_dir)
   if ! ls "$DB"/main.c?d "$DB"/daily.c?d >/dev/null 2>&1; then
-    log "Stahuji první databázi (může trvat několik minut)…"
+    log "$(m "Stahuji první databázi (může trvat několik minut)…" "Downloading the first database (may take a few minutes)…")"
     run_freshclam
   fi
   CU=$(clamd_unit)
-  [ -n "$CU" ] || die "Služba clamd nenalezena."
-  systemctl enable "$CU" && systemctl restart "$CU" || die "clamd se nepodařilo spustit (journalctl -u $CU)."
+  [ -n "$CU" ] || die "$(m "Služba clamd nenalezena." "The clamd service was not found.")"
+  systemctl enable "$CU" && systemctl restart "$CU" || die "$(m "clamd se nepodařilo spustit (journalctl -u $CU)." "clamd could not be started (journalctl -u $CU).")"
   FU=$(fresh_unit); [ -n "$FU" ] && systemctl enable --now "$FU"
   for i in $(seq 1 60); do
     [ -S "$SOCK" ] || [ -S "$(grep -E '^\s*LocalSocket\s' "$CONF" | awk '{print $2}')" ] && break
@@ -209,9 +213,9 @@ do_setup_clamd() {
   if [ -d "$SD" ] && [ "$SD" != "/run" ] && [ "$SD" != "/tmp" ]; then
     echo "d $SD 0755 $(stat -c %U "$SD") $(stat -c %G "$SD") -" > /etc/tmpfiles.d/strazce-clamd.conf
     chmod 0755 "$SD"
-    log "Soket clamd zpřístupněn ($SD)."
+    log "$(m "Soket clamd zpřístupněn ($SD)." "clamd socket made accessible ($SD).")"
   fi
-  log "clamd běží ($CU)."
+  log "$(m "clamd běží ($CU)." "clamd is running ($CU).")"
 }
 
 sync_signatures() {
@@ -219,8 +223,8 @@ sync_signatures() {
   [ -d "$SRC" ] || return 0
   # jen složka …/strazce/signatury patřící uživateli, který o akci požádal (PKEXEC_UID)
   [ ! -L "$SRC" ] && [ "$(basename "$SRC")" = signatury ] && [ "$(basename "$(dirname "$SRC")")" = strazce ] \
-    || die "Neplatná složka signatur."
-  [ "$(stat -c %u "$SRC")" = "${PKEXEC_UID:-0}" ] || die "Složka signatur nepatří volajícímu uživateli."
+    || die "$(m "Neplatná složka signatur." "Invalid signature folder.")"
+  [ "$(stat -c %u "$SRC")" = "${PKEXEC_UID:-0}" ] || die "$(m "Složka signatur nepatří volajícímu uživateli." "The signature folder does not belong to the calling user.")"
   DB=$(db_dir)
   rm -f "$DB"/strazce-*
   OWNER=$(stat -c %U:%G "$DB")
@@ -230,7 +234,7 @@ sync_signatures() {
     case "$b" in *.ndb|*.hdb|*.hsb|*.mdb|*.msb|*.ldb|*.yar|*.yara|*.cdb|*.ign2|*.sfp|*.fp|*.cbc|*.pdb|*.wdb|*.ftm) ;; *) continue ;; esac
     case "$b" in strazce-*) t="$b" ;; *) t="strazce-imp-$b" ;; esac
     install -m 0644 "$f" "$DB/$t" && chown "$OWNER" "$DB/$t"
-    log "Signatury: $t"
+    log "$(m "Signatury: $t" "Signatures: $t")"
   done
 }
 
@@ -244,9 +248,9 @@ apply_config() {
   local BLOCK="# >>> strazce engine (spravuje Strážce – úroveň ochrany a limity)"
   for kv in "$@"; do
     k=${kv%%=*}; v=${kv#*=}
-    [[ "$k" =~ ^[A-Za-z0-9]+$ && "$v" =~ ^[A-Za-z0-9.]+$ ]] || die "Neplatná volba: $kv"
-    if [ "$KNOWN" != "  " ] && [[ "$KNOWN" != *" $k "* ]]; then log "Přeskakuji nepodporovanou volbu $k"; continue; fi
-    case "$k" in OnAccess*|LocalSocket*|TCP*|User|DatabaseDirectory|LogFile*|PidFile|Foreground|Example) die "Nepovolená volba: $k" ;; esac
+    [[ "$k" =~ ^[A-Za-z0-9]+$ && "$v" =~ ^[A-Za-z0-9.]+$ ]] || die "$(m "Neplatná volba: $kv" "Invalid option: $kv")"
+    if [ "$KNOWN" != "  " ] && [[ "$KNOWN" != *" $k "* ]]; then log "$(m "Přeskakuji nepodporovanou volbu $k" "Skipping unsupported option $k")"; continue; fi
+    case "$k" in OnAccess*|LocalSocket*|TCP*|User|DatabaseDirectory|LogFile*|PidFile|Foreground|Example) die "$(m "Nepovolená volba: $k" "Option not allowed: $k")" ;; esac
     sed -i -E "s/^[[:space:]]*($k)[[:space:]]/#\1 /" "$CONF"
     BLOCK="$BLOCK"$'\n'"$k $v"
   done
@@ -254,29 +258,29 @@ apply_config() {
   sync_signatures "$SRC"
   local CU; CU=$(clamd_unit)
   if [ -n "$CU" ] && systemctl is-active --quiet "$CU"; then
-    log "Restartuji clamd s novým nastavením (databáze se načte za 20–40 s)…"
-    systemctl restart "$CU" || die "clamd se s novým nastavením nespustil (journalctl -u $CU)."
+    log "$(m "Restartuji clamd s novým nastavením (databáze se načte za 20–40 s)…" "Restarting clamd with the new settings (the database loads in 20–40 s)…")"
+    systemctl restart "$CU" || die "$(m "clamd se s novým nastavením nespustil (journalctl -u $CU)." "clamd did not start with the new settings (journalctl -u $CU).")"
   fi
-  log "Nastavení rychlého jádra použito."
+  log "$(m "Nastavení rychlého jádra použito." "Fast engine settings applied.")"
 }
 
 first_setup() {
   # Kompletní první nastavení jedním ověřením – průběh pro GUI značkami @@KROK
   echo "@@KROK 1"
   if ! command -v clamscan >/dev/null && [ ! -x /usr/local/bin/clamscan ] || [ -z "$(clamd_unit)" ] || [ -z "$(fresh_unit)" ]; then
-    log "Instaluji antivirové jádro ClamAV…"
+    log "$(m "Instaluji antivirové jádro ClamAV…" "Installing the ClamAV antivirus engine…")"
     install_pkgs
     systemctl daemon-reload
   fi
-  log "Jádro ClamAV je připraveno."
+  log "$(m "Jádro ClamAV je připraveno." "The ClamAV engine is ready.")"
   echo "@@KROK 2"
   DB=$(db_dir)
   if ls "$DB"/main.c?d "$DB"/daily.c?d >/dev/null 2>&1; then
-    log "Kontroluji nejnovější virovou databázi…"
-    run_freshclam || log "WARNING: Aktualizace se teď nepovedla, použije se stávající databáze."
+    log "$(m "Kontroluji nejnovější virovou databázi…" "Checking for the latest virus database…")"
+    run_freshclam || log "$(m "WARNING: Aktualizace se teď nepovedla, použije se stávající databáze." "WARNING: The update failed right now, the existing database will be used.")"
   else
-    log "Stahuji virovou databázi (cca 250 MB, jen poprvé)…"
-    run_freshclam || die "Virovou databázi se nepodařilo stáhnout – zkontrolujte připojení k internetu."
+    log "$(m "Stahuji virovou databázi (cca 250 MB, jen poprvé)…" "Downloading the virus database (about 250 MB, first time only)…")"
+    run_freshclam || die "$(m "Virovou databázi se nepodařilo stáhnout – zkontrolujte připojení k internetu." "The virus database could not be downloaded – check your internet connection.")"
   fi
   echo "@@KROK 3"
   do_setup_clamd
@@ -294,25 +298,25 @@ fc() { firewall-cmd "$@"; }
 
 install_fw() {
   command -v firewall-cmd >/dev/null && return 0
-  log "Instaluji firewall (firewalld)…"
+  log "$(m "Instaluji firewall (firewalld)…" "Installing the firewall (firewalld)…")"
   case "$FAM" in
     fedora) dnf install -y firewalld 2>&1 ;;
     debian) DEBIAN_FRONTEND=noninteractive apt-get install -y firewalld 2>&1 ;;
     arch)   pacman -S --needed --noconfirm firewalld 2>&1 ;;
     suse)   zypper -n install firewalld 2>&1 ;;
-    *) die "Neznámá distribuce – nainstalujte firewalld ručně." ;;
+    *) die "$(m "Neznámá distribuce – nainstalujte firewalld ručně." "Unknown distribution – install firewalld manually.")" ;;
   esac
   command -v firewall-cmd >/dev/null || die "Instalace firewalld selhala."
 }
 
 fw_start() {
   if command -v ufw >/dev/null && systemctl is-active --quiet ufw; then
-    log "Vypínám ufw (nahrazuje ho firewalld)…"
+    log "$(m "Vypínám ufw (nahrazuje ho firewalld)…" "Turning off ufw (firewalld replaces it)…")"
     ufw --force disable >/dev/null 2>&1; systemctl disable --now ufw 2>/dev/null
   fi
-  systemctl enable --now firewalld || die "firewalld se nepodařilo spustit."
+  systemctl enable --now firewalld || die "$(m "firewalld se nepodařilo spustit." "firewalld could not be started.")"
   for i in $(seq 1 20); do fc --state >/dev/null 2>&1 && return 0; sleep 0.5; done
-  die "firewalld neodpovídá."
+  die "$(m "firewalld neodpovídá." "firewalld is not responding.")"
 }
 
 valid_item() {   # svc:NAME | port:SPEC
@@ -325,7 +329,7 @@ valid_item() {   # svc:NAME | port:SPEC
 
 zone_item() {   # zone_item ZONE add|remove ITEM  (trvale i hned)
   local z=$1 op=$2 it=$3 kind val
-  valid_item "$it" || die "Neplatná položka: $it"
+  valid_item "$it" || die "$(m "Neplatná položka: $it" "Invalid item: $it")"
   kind=${it%%:*}; val=${it#*:}
   [ "$kind" = svc ] && kind=service
   fc --permanent --zone="$z" --"$op"-"$kind"="$val" >/dev/null 2>&1
@@ -348,10 +352,10 @@ zone_recommended() {
 
 conn_zone() {   # conn_zone UUID ZONE DEV
   local u=$1 z=$2 d=$3
-  [[ "$u" =~ $UUID_RE ]] || die "Neplatné připojení."
-  [[ "$z" =~ $ZONE_RE ]] || die "Neplatný profil."
-  [[ -z "$d" || "$d" =~ $DEV_RE ]] || die "Neplatné zařízení."
-  nmcli connection modify "$u" connection.zone "$z" || die "Nastavení sítě se nepodařilo změnit."
+  [[ "$u" =~ $UUID_RE ]] || die "$(m "Neplatné připojení." "Invalid connection.")"
+  [[ "$z" =~ $ZONE_RE ]] || die "$(m "Neplatný profil." "Invalid profile.")"
+  [[ -z "$d" || "$d" =~ $DEV_RE ]] || die "$(m "Neplatné zařízení." "Invalid device.")"
+  nmcli connection modify "$u" connection.zone "$z" || die "$(m "Nastavení sítě se nepodařilo změnit." "The network settings could not be changed.")"
   [ -n "$d" ] && fc --zone="$z" --change-interface="$d" >/dev/null 2>&1
   true
 }
@@ -378,11 +382,11 @@ dns_reset() {
 
 dns_set() {
   local name=$1; shift
-  [[ "$name" =~ ^[a-z0-9-]{1,30}$ ]] || die "Neplatný název."
-  [ $# -ge 1 ] || die "Chybí servery."
+  [[ "$name" =~ ^[a-z0-9-]{1,30}$ ]] || die "$(m "Neplatný název." "Invalid name.")"
+  [ $# -ge 1 ] || die "$(m "Chybí servery." "Servers are missing.")"
   local s ips="" full=""
   for s in "$@"; do
-    [[ "$s" =~ ^[0-9a-fA-F:.]{3,45}(#[a-z0-9.-]{1,80})?$ ]] || die "Neplatný server: $s"
+    [[ "$s" =~ ^[0-9a-fA-F:.]{3,45}(#[a-z0-9.-]{1,80})?$ ]] || die "$(m "Neplatný server: $s" "Invalid server: $s")"
     full="$full $s"; ips="$ips,${s%%#*}"
   done
   ips=${ips#,}
@@ -408,11 +412,11 @@ CONF
   fi
   dns_restart
   if dns_verify; then
-    log "DNS nastaveno ($name) a funguje."
+    log "$(m "DNS nastaveno ($name) a funguje." "DNS set ($name) and working.")"
   else
-    log "Nové DNS nefunguje – vracím původní nastavení."
+    log "$(m "Nové DNS nefunguje – vracím původní nastavení." "The new DNS does not work – restoring the original settings.")"
     dns_reset
-    die "Vybraný DNS server v této síti nefunguje (síť ho možná blokuje). Nastavení bylo vráceno."
+    die "$(m "Vybraný DNS server v této síti nefunguje (síť ho možná blokuje). Nastavení bylo vráceno." "The selected DNS server does not work on this network (the network may be blocking it). The settings were restored.")"
   fi
 }
 
@@ -420,15 +424,15 @@ CONF
 cam_block() {
   printf '# Spravuje Strážce – vypnutá webkamera\nblacklist uvcvideo\ninstall uvcvideo /bin/false\n' > /etc/modprobe.d/strazce-kamera.conf
   if lsmod | grep -q '^uvcvideo'; then
-    modprobe -r uvcvideo 2>/dev/null || { log "Kamera se vypne po zavření aplikace, která ji používá (nebo po restartu)."; return 0; }
+    modprobe -r uvcvideo 2>/dev/null || { log "$(m "Kamera se vypne po zavření aplikace, která ji používá (nebo po restartu)." "The camera will turn off after the application using it is closed (or after a restart).")"; return 0; }
   fi
-  log "Webkamera vypnuta."
+  log "$(m "Webkamera vypnuta." "Webcam turned off.")"
 }
 
 cam_unblock() {
   rm -f /etc/modprobe.d/strazce-kamera.conf
   modprobe uvcvideo 2>/dev/null
-  log "Webkamera zapnuta."
+  log "$(m "Webkamera zapnuta." "Webcam turned on.")"
 }
 
 sec_updates() {
@@ -437,7 +441,7 @@ sec_updates() {
     debian) apt-get update 2>&1 && { command -v unattended-upgrade >/dev/null && unattended-upgrade -v 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get -y upgrade 2>&1; } ;;
     arch)   pacman -Syu --noconfirm 2>&1 ;;
     suse)   zypper -n patch --category security 2>&1 ;;
-    *) die "Neznámá distribuce." ;;
+    *) die "$(m "Neznámá distribuce." "Unknown distribution.")" ;;
   esac
 }
 
@@ -447,15 +451,15 @@ auto_updates() {
       dnf install -y dnf5-plugin-automatic 2>&1 || dnf install -y dnf-automatic 2>&1
       install -d /etc/dnf
       printf '# Spravuje Strážce\n[commands]\nupgrade_type = security\napply_updates = yes\ndownload_updates = yes\n' > /etc/dnf/automatic.conf
-      systemctl enable --now dnf5-automatic.timer 2>/dev/null || systemctl enable --now dnf-automatic.timer || die "Časovač aktualizací se nepodařilo zapnout."
+      systemctl enable --now dnf5-automatic.timer 2>/dev/null || systemctl enable --now dnf-automatic.timer || die "$(m "Časovač aktualizací se nepodařilo zapnout." "The update timer could not be enabled.")"
       ;;
     debian)
       DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades 2>&1
       printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
       ;;
-    *) die "Na této distribuci se automatické aktualizace systému nedoporučují – aktualizujte ručně." ;;
+    *) die "$(m "Na této distribuci se automatické aktualizace systému nedoporučují – aktualizujte ručně." "Automatic system updates are not recommended on this distribution – update manually.")" ;;
   esac
-  log "Automatické bezpečnostní aktualizace zapnuty."
+  log "$(m "Automatické bezpečnostní aktualizace zapnuty." "Automatic security updates turned on.")"
 }
 
 py_module() {   # spuštění kontroly z nainstalovaného (rootem vlastněného) Strážce
@@ -478,7 +482,7 @@ case "$cmd" in
   install-clamav) do_install ;;
 
   update)
-    log "Aktualizuji virovou databázi…"
+    log "$(m "Aktualizuji virovou databázi…" "Updating the virus database…")"
     run_freshclam
     ;;
 
@@ -486,7 +490,7 @@ case "$cmd" in
 
   freshclam-disable)
     fu=$(fresh_unit)
-    [ -n "$fu" ] && systemctl disable --now "$fu" && log "Automatické aktualizace vypnuty."
+    [ -n "$fu" ] && systemctl disable --now "$fu" && log "$(m "Automatické aktualizace vypnuty." "Automatic updates turned off.")"
     ;;
 
   setup-clamd) do_setup_clamd ;;
@@ -495,8 +499,8 @@ case "$cmd" in
 
 
   onaccess-enable)
-    [ $# -ge 1 ] || die "Chybí sledované cesty."
-    CONF=$(clamd_conf); [ -n "$CONF" ] || die "Nejprve nastavte clamd."
+    [ $# -ge 1 ] || die "$(m "Chybí sledované cesty." "Watched paths are missing.")"
+    CONF=$(clamd_conf); [ -n "$CONF" ] || die "$(m "Nejprve nastavte clamd." "Set up clamd first.")"
     sed -i '/^# >>> strazce onaccess/,/^# <<< strazce onaccess/d' "$CONF"
     sed -i -E 's/^\s*(OnAccess[A-Za-z]+)/#\1/' "$CONF"
     {
@@ -512,7 +516,7 @@ case "$cmd" in
       echo "# <<< strazce onaccess"
     } >> "$CONF"
     CLAMONACC=$(command -v clamonacc || echo /usr/sbin/clamonacc)
-    [ -x "$CLAMONACC" ] || die "clamonacc není nainstalován."
+    [ -x "$CLAMONACC" ] || die "$(m "clamonacc není nainstalován." "clamonacc is not installed.")"
     for u in clamav-clamonacc.service clamonacc.service; do unit_exists "$u" && systemctl disable --now "$u" 2>/dev/null; done
     cat > /etc/systemd/system/strazce-onaccess.service <<EOF
 [Unit]
@@ -532,7 +536,7 @@ WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
     systemctl restart "$(clamd_unit)"
-    systemctl enable --now strazce-onaccess.service && log "Ochrana při přístupu zapnuta."
+    systemctl enable --now strazce-onaccess.service && log "$(m "Ochrana při přístupu zapnuta." "On-access protection turned on.")"
     ;;
 
   onaccess-disable)
@@ -541,7 +545,7 @@ EOF
     [ -n "$CONF" ] && sed -i '/^# >>> strazce onaccess/,/^# <<< strazce onaccess/d' "$CONF"
     rm -f /etc/systemd/system/strazce-onaccess.service
     systemctl daemon-reload
-    log "Ochrana při přístupu vypnuta."
+    log "$(m "Ochrana při přístupu vypnuta." "On-access protection turned off.")"
     ;;
 
   sync-signatures)
@@ -554,24 +558,24 @@ EOF
   clamd-disable)
     systemctl disable --now strazce-onaccess.service 2>/dev/null
     CU=$(clamd_unit)
-    [ -n "$CU" ] && systemctl disable --now "$CU" && log "Služba clamd vypnuta – úsporný režim."
+    [ -n "$CU" ] && systemctl disable --now "$CU" && log "$(m "Služba clamd vypnuta – úsporný režim." "clamd service stopped – memory-saving mode.")"
     ;;
 
   quarantine-take)
     SRC=${1:-}; DST=${2:-}; UIDN=${3:-}
-    [ -f "$SRC" ] && [ ! -L "$SRC" ] || die "Zdroj není běžný soubor."
-    [[ "$UIDN" =~ ^[0-9]+$ ]] || die "Neplatné UID."
+    [ -f "$SRC" ] && [ ! -L "$SRC" ] || die "$(m "Zdroj není běžný soubor." "The source is not a regular file.")"
+    [[ "$UIDN" =~ ^[0-9]+$ ]] || die "$(m "Neplatné UID." "Invalid UID.")"
     HOMED=$(getent passwd "$UIDN" | cut -d: -f6)
-    case "$DST" in "$HOMED"/.local/share/strazce/karantena/*.raw) ;; *) die "Neplatný cíl." ;; esac
-    [[ "$DST" != *..* ]] || die "Neplatný cíl."
-    cp --preserve=mode,timestamps "$SRC" "$DST" && rm -f "$SRC" || die "Přesun selhal."
+    case "$DST" in "$HOMED"/.local/share/strazce/karantena/*.raw) ;; *) die "$(m "Neplatný cíl." "Invalid target.")" ;; esac
+    [[ "$DST" != *..* ]] || die "$(m "Neplatný cíl." "Invalid target.")"
+    cp --preserve=mode,timestamps "$SRC" "$DST" && rm -f "$SRC" || die "$(m "Přesun selhal." "Move failed.")"
     chown "$UIDN" "$DST"; chmod 600 "$DST"
-    log "Přesunuto."
+    log "$(m "Přesunuto." "Moved.")"
     ;;
 
   remove)
-    F=${1:-}; [ -f "$F" ] && [ ! -L "$F" ] || die "Není běžný soubor."
-    rm -f -- "$F" && log "Smazáno: $F"
+    F=${1:-}; [ -f "$F" ] && [ ! -L "$F" ] || die "$(m "Není běžný soubor." "Not a regular file.")"
+    rm -f -- "$F" && log "$(m "Smazáno: $F" "Deleted: $F")"
     ;;
 
   scan)
@@ -580,9 +584,9 @@ EOF
     for a in "$@"; do
       case "$a" in
         --move*|--copy*|--remove*|--log*|-l|--tempdir*|--leave-temps*|--debug|--gen-json*|--dumpcerts|--bytecode-unsigned*)
-          die "Nepovolený přepínač: $a" ;;
+          die "$(m "Nepovolený přepínač: $a" "Option not allowed: $a")" ;;
         --*) ARGS+=("$a") ;;
-        *) die "Nepovolený argument: $a" ;;
+        *) die "$(m "Nepovolený argument: $a" "Argument not allowed: $a")" ;;
       esac
     done
     exec nice -n 10 clamscan "${ARGS[@]}"
@@ -590,17 +594,17 @@ EOF
 
   install-package)
     F=${1:-}
-    case "$(basename "$F")" in strazce*) ;; *) die "Neplatný balíček." ;; esac
-    [ -f "$F" ] || die "Soubor neexistuje."
+    case "$(basename "$F")" in strazce*) ;; *) die "$(m "Neplatný balíček." "Invalid package.")" ;; esac
+    [ -f "$F" ] || die "$(m "Soubor neexistuje." "The file does not exist.")"
     case "$F" in
       *.rpm) dnf install -y "$F" 2>&1 || zypper -n install --allow-unsigned-rpm "$F" 2>&1 ;;
       *.deb) DEBIAN_FRONTEND=noninteractive apt-get install -y "$F" 2>&1 ;;
       *.pkg.tar.zst) pacman -U --noconfirm "$F" 2>&1 ;;
-      *) die "Neznámý formát balíčku." ;;
+      *) die "$(m "Neznámý formát balíčku." "Unknown package format.")" ;;
     esac
     ;;
 
-  fw-install) install_fw; fw_start; fc --set-log-denied=unicast >/dev/null 2>&1; log "Firewall je zapnutý." ;;
+  fw-install) install_fw; fw_start; fc --set-log-denied=unicast >/dev/null 2>&1; log "$(m "Firewall je zapnutý." "The firewall is on.")" ;;
 
   fw-setup)
     # fw-setup [UUID ZÓNA ZAŘÍZENÍ] [svc:X|port:Y …]  – první nastavení pro běžného uživatele
@@ -614,31 +618,31 @@ EOF
     for it in "$@"; do zone_item home add "$it"; done
     fc --set-default-zone=public >/dev/null
     [ -n "$U" ] && conn_zone "$U" "$Z" "$D"
-    log "Firewall nastaven: neznámé sítě = Veřejná síť, sdílení jen v Domácí síti."
+    log "$(m "Firewall nastaven: neznámé sítě = Veřejná síť, sdílení jen v Domácí síti." "Firewall set up: unknown networks = Public network, sharing only on the Home network.")"
     ;;
 
-  fw-enable) install_fw; fw_start; log "Firewall zapnut." ;;
-  fw-disable) systemctl disable --now firewalld && log "Firewall vypnut." ;;
+  fw-enable) install_fw; fw_start; log "$(m "Firewall zapnut." "Firewall turned on.")" ;;
+  fw-disable) systemctl disable --now firewalld && log "$(m "Firewall vypnut." "Firewall turned off.")" ;;
 
-  fw-zone) conn_zone "${1:-}" "${2:-}" "${3:-}"; log "Profil sítě změněn." ;;
+  fw-zone) conn_zone "${1:-}" "${2:-}" "${3:-}"; log "$(m "Profil sítě změněn." "Network profile changed.")" ;;
 
   fw-allow)
-    Z=${1:-}; OP=${2:-}; shift 2 || die "Chybí argumenty."
-    [[ "$Z" =~ $ZONE_RE ]] || die "Neplatný profil."
-    [[ "$OP" =~ ^(add|remove)$ ]] || die "Neplatná operace."
+    Z=${1:-}; OP=${2:-}; shift 2 || die "$(m "Chybí argumenty." "Arguments are missing.")"
+    [[ "$Z" =~ $ZONE_RE ]] || die "$(m "Neplatný profil." "Invalid profile.")"
+    [[ "$OP" =~ ^(add|remove)$ ]] || die "$(m "Neplatná operace." "Invalid operation.")"
     for it in "$@"; do zone_item "$Z" "$OP" "$it"; done
-    log "Hotovo."
+    log "$(m "Hotovo." "Done.")"
     ;;
 
   fw-recommended)
     for z in "$@"; do [[ "$z" =~ $ZONE_RE ]] && zone_recommended "$z"; done
-    log "Obnoveno doporučené nastavení."
+    log "$(m "Obnoveno doporučené nastavení." "Recommended settings restored.")"
     ;;
 
   fw-shelter)
     MODE=${1:-}; shift || true
     for d in "$@"; do
-      [[ "$d" =~ $DEV_RE ]] || die "Neplatné zařízení."
+      [[ "$d" =~ $DEV_RE ]] || die "$(m "Neplatné zařízení." "Invalid device.")"
       if [ "$MODE" = on ]; then
         fc --zone=drop --change-interface="$d" >/dev/null
       else
@@ -648,33 +652,33 @@ EOF
         fc --zone="$Z" --change-interface="$d" >/dev/null
       fi
     done
-    log "Režim úkrytu: $MODE"
+    log "$(m "Režim úkrytu: $MODE" "Shelter mode: $MODE")"
     ;;
 
   fw-reset)
     for z in home work public; do fc --permanent --load-zone-defaults="$z" >/dev/null 2>&1; done
     [ -f "$STATE_DIR/fw-default-zone" ] && fc --set-default-zone="$(cat "$STATE_DIR/fw-default-zone")" >/dev/null 2>&1
     fc --reload >/dev/null
-    log "Firewall vrácen do původního nastavení."
+    log "$(m "Firewall vrácen do původního nastavení." "Firewall returned to its original settings.")"
     ;;
 
   dns-set) dns_set "$@" ;;
-  dns-reset) dns_reset; log "DNS vráceno na automatické (od poskytovatele)." ;;
+  dns-reset) dns_reset; log "$(m "DNS vráceno na automatické (od poskytovatele)." "DNS returned to automatic (from your provider).")" ;;
 
   cam-block) cam_block ;;
   cam-unblock) cam_unblock ;;
 
   ssh-disable)
     for u in sshd.service ssh.service; do unit_exists "$u" && systemctl disable --now "$u"; done
-    log "SSH server vypnut."
+    log "$(m "SSH server vypnut." "SSH server turned off.")"
     ;;
 
-  sec-updates) log "Instaluji bezpečnostní aktualizace…"; sec_updates ;;
+  sec-updates) log "$(m "Instaluji bezpečnostní aktualizace…" "Installing security updates…")"; sec_updates ;;
   auto-updates) auto_updates ;;
 
   spy-deep)
-    PYF=$(py_module); [ -n "$PYF" ] || die "Kontrolní modul nenalezen."
-    exec python3 -I "$PYF" --deep
+    PYF=$(py_module); [ -n "$PYF" ] || die "$(m "Kontrolní modul nenalezen." "Check module not found.")"
+    if [ "$HL" = en ]; then exec python3 -I "$PYF" --deep --lang=en; else exec python3 -I "$PYF" --deep; fi
     ;;
 
   rkhunter-install)
@@ -682,27 +686,27 @@ EOF
       fedora) dnf install -y rkhunter 2>&1 ;;
       debian) DEBIAN_FRONTEND=noninteractive apt-get install -y rkhunter 2>&1 ;;
       arch)   pacman -S --needed --noconfirm rkhunter 2>&1 ;;
-      *) die "Nainstalujte rkhunter ručně." ;;
+      *) die "$(m "Nainstalujte rkhunter ručně." "Install rkhunter manually.")" ;;
     esac
-    command -v rkhunter >/dev/null || die "rkhunter se nepodařilo nainstalovat."
+    command -v rkhunter >/dev/null || die "$(m "rkhunter se nepodařilo nainstalovat." "rkhunter could not be installed.")"
     rkhunter --update --nocolors >/dev/null 2>&1
     rkhunter --propupd --nocolors >/dev/null 2>&1
-    log "Kontrola rootkitů připravena."
+    log "$(m "Kontrola rootkitů připravena." "Rootkit check ready.")"
     ;;
 
   rkhunter-check)
-    command -v rkhunter >/dev/null || die "rkhunter není nainstalován."
+    command -v rkhunter >/dev/null || die "$(m "rkhunter není nainstalován." "rkhunter is not installed.")"
     rkhunter --check --sk --rwo --nocolors 2>&1
     exit 0
     ;;
 
   kill-pid)
-    P=${1:-}; [[ "$P" =~ ^[0-9]+$ ]] && [ "$P" -gt 1 ] || die "Neplatný proces."
-    kill -9 "$P" && log "Proces $P ukončen."
+    P=${1:-}; [[ "$P" =~ ^[0-9]+$ ]] && [ "$P" -gt 1 ] || die "$(m "Neplatný proces." "Invalid process.")"
+    kill -9 "$P" && log "$(m "Proces $P ukončen." "Process $P ended.")"
     ;;
 
   *)
-    echo "Použití: strazce-helper {status|fw-setup|fw-install|fw-enable|fw-disable|fw-zone|fw-allow|fw-recommended|fw-shelter|fw-reset|dns-set|dns-reset|cam-block|cam-unblock|ssh-disable|sec-updates|auto-updates|spy-deep|rkhunter-install|rkhunter-check|kill-pid|first-setup|apply-config DIR K=V…|clamd-disable|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
+    echo "$(m Použití Usage): strazce-helper {status|fw-setup|fw-install|fw-enable|fw-disable|fw-zone|fw-allow|fw-recommended|fw-shelter|fw-reset|dns-set|dns-reset|cam-block|cam-unblock|ssh-disable|sec-updates|auto-updates|spy-deep|rkhunter-install|rkhunter-check|kill-pid|first-setup|apply-config DIR K=V…|clamd-disable|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
     exit 1
     ;;
 esac

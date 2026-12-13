@@ -7,6 +7,8 @@ from PyQt6.QtCore import QObject, pyqtSignal, QThread, QRunnable, QThreadPool, Q
 
 from ..config import cfg, QUARANTINE_DIR, SIGNATURES_DIR
 from .. import clamav, database, quarantine, realtime, scanner, system, updater, privacy, security
+from ..i18n import tr
+from .. import i18n
 
 
 class _Sig(QObject):
@@ -56,28 +58,26 @@ def human_size(n):
 
 def plural(n, one, few, many):
     """Česká množná čísla: 1 hrozba, 2 hrozby, 5 hrozeb."""
-    n = int(n)
-    w = one if n == 1 else few if 2 <= n % 100 <= 4 and not 12 <= n % 100 <= 14 else many
-    return f"{n:,} {w}".replace(",", "\u00a0")
+    return f"{i18n.number(n)} {i18n.plural_word(n, one, few, many)}"
 
 
 def human_ago(ts):
     if not ts:
-        return "nikdy"
+        return tr('nikdy')
     d = time.time() - ts
     if d < 90:
-        return "právě teď"
+        return tr('právě teď')
     if d < 3600:
-        return f"před {int(d // 60)} min"
+        return tr('před {v0} min').format(v0=int(d // 60))
     if d < 86400:
         h = int(d // 3600)
-        return f"před {h} h"
+        return tr('před {h} h').format(h=h)
     days = int(d // 86400)
     if days == 1:
-        return "včera"
+        return tr('včera')
     if days < 5:
-        return f"před {days} dny"
-    return f"před {days} dny" if days < 30 else time.strftime("%d. %m. %Y", time.localtime(ts))
+        return tr('před {days} dny').format(days=days)
+    return tr('před {days} dny').format(days=days) if days < 30 else time.strftime(tr('%d. %m. %Y'), time.localtime(ts))
 
 
 def collect_status():
@@ -195,7 +195,7 @@ class Core(QObject):
         self.scan_thread = None
         self.pending_threats = []   # nálezy čekající na rozhodnutí (režim "zeptat se")
         self.rt_mode = "off"
-        self.rt_text = "Vypnuto"
+        self.rt_text = tr('Vypnuto')
         self.paused_until = None
         self.guard = realtime.RealtimeGuard(self.c, self._rt_threat,
                                             lambda m, t: self.realtime_state.emit(m, t),
@@ -230,64 +230,64 @@ class Core(QObject):
         st = st or self.status
         problems = []
         if not st:
-            return "busy", "Zjišťuji stav ochrany…", "", problems
+            return "busy", tr('Zjišťuji stav ochrany…'), "", problems
         inst = st["installed"]
         if not inst["clamscan"]:
-            problems.append(("danger", "Antivirové jádro ClamAV není nainstalováno",
-                             "Bez něj Strážce nemůže kontrolovat soubory.", "Nainstalovat", "install"))
+            problems.append(("danger", tr('Antivirové jádro ClamAV není nainstalováno'),
+                             tr('Bez něj Strážce nemůže kontrolovat soubory.'), tr('Nainstalovat'), "install"))
         if not st["db"]["items"] or not any(i["official"] for i in st["db"]["items"]):
-            problems.append(("danger", "Chybí virová databáze",
-                             "Stáhněte aktuální databázi signatur.", "Stáhnout", "update"))
+            problems.append(("danger", tr('Chybí virová databáze'),
+                             tr('Stáhněte aktuální databázi signatur.'), tr('Stáhnout'), "update"))
         elif st["db_age"] is not None and st["db_age"] > self.c.get("db_warn_days"):
-            problems.append(("warn", f"Virová databáze je {int(st['db_age'])} dní stará",
-                             "Nové hrozby nemusí být rozpoznány.", "Aktualizovat", "update"))
+            problems.append(("warn", tr('Virová databáze je {v0} dní stará').format(v0=int(st['db_age'])),
+                             tr('Nové hrozby nemusí být rozpoznány.'), tr('Aktualizovat'), "update"))
         if self.pending_threats:
-            problems.insert(0, ("danger", f"Čeká {len(self.pending_threats)} neošetřených hrozeb",
-                                "Rozhodněte, co s nalezenými soubory udělat.", "Vyřešit", "threats"))
+            problems.insert(0, ("danger", tr('Čeká {n} neošetřených hrozeb').format(n=len(self.pending_threats)),
+                                tr('Rozhodněte, co s nalezenými soubory udělat.'), tr('Vyřešit'), "threats"))
         if not self.c.get("realtime_enabled"):
-            problems.append(("danger", "Ochrana v reálném čase je vypnutá",
-                             "Nově stažené soubory se nekontrolují.", "Zapnout", "realtime"))
+            problems.append(("danger", tr('Ochrana v reálném čase je vypnutá'),
+                             tr('Nově stažené soubory se nekontrolují.'), tr('Zapnout'), "realtime"))
         elif self.paused_until:
-            problems.append(("warn", "Ochrana je dočasně pozastavená",
-                             f"Obnoví se automaticky v {time.strftime('%H:%M', time.localtime(self.paused_until))}.",
-                             "Obnovit hned", "resume"))
+            problems.append(("warn", tr('Ochrana je dočasně pozastavená'),
+                             tr('Obnoví se automaticky v {v0}.').format(v0=time.strftime('%H:%M', time.localtime(self.paused_until))),
+                             tr('Obnovit hned'), "resume"))
         eco = self.c.get("eco_mode")
         if eco:
             pass
         elif inst["clamscan"] and st["clamd"].get("denied"):
-            problems.append(("warn", "Ke službě clamd nemáte přístup",
-                             "Služba běží, ale její soket je uzamčený. Jedním klikem to opravíme.",
-                             "Opravit", "clamd"))
+            problems.append(("warn", tr('Ke službě clamd nemáte přístup'),
+                             tr('Služba běží, ale její soket je uzamčený. Jedním klikem to opravíme.'),
+                             tr('Opravit'), "clamd"))
         elif inst["clamscan"] and not st["clamd"]["alive"]:
-            problems.append(("warn", "Služba clamd neběží",
-                             "Ochrana v reálném čase běží v omezeném režimu. Jedním klikem ji nastavíme.",
-                             "Nastavit", "clamd"))
+            problems.append(("warn", tr('Služba clamd neběží'),
+                             tr('Ochrana v reálném čase běží v omezeném režimu. Jedním klikem ji nastavíme.'),
+                             tr('Nastavit'), "clamd"))
         sec = self.security
         if sec:
             fw = sec.get("fw") or {}
             if not fw.get("running"):
-                problems.append(("warn", "Firewall je vypnutý",
-                                 "Počítač není chráněný před nevyžádanými spojeními ze sítě.", "Zapnout", "fw_setup"))
+                problems.append(("warn", tr('Firewall je vypnutý'),
+                                 tr('Počítač není chráněný před nevyžádanými spojeními ze sítě.'), tr('Zapnout'), "fw_setup"))
             elif any(not cn["zone"] for cn in fw.get("connections", [])):
-                problems.append(("info", "Nová síť bez určeného profilu",
-                                 "Řekněte Strážci, jestli jde o domácí nebo veřejnou síť.", "Nastavit", "fw_profile"))
+                problems.append(("info", tr('Nová síť bez určeného profilu'),
+                                 tr('Řekněte Strážci, jestli jde o domácí nebo veřejnou síť.'), tr('Nastavit'), "fw_profile"))
         if not eco and st["clamd"]["alive"] and not st.get("clamd_synced"):
-            problems.append(("info", "Rychlé jádro nepoužívá vaše aktuální nastavení",
-                             "Kontroly zatím běží přes clamscan (pomaleji a s vyšší spotřebou paměti).",
-                             "Použít", "apply"))
+            problems.append(("info", tr('Rychlé jádro nepoužívá vaše aktuální nastavení'),
+                             tr('Kontroly zatím běží přes clamscan (pomaleji a s vyšší spotřebou paměti).'),
+                             tr('Použít'), "apply"))
         if inst["freshclam"] and st["freshclam"]["unit"] and not st["freshclam"]["enabled"]:
-            problems.append(("warn", "Automatické aktualizace jsou vypnuté",
-                             "Databáze se nebude sama aktualizovat.", "Zapnout", "freshclam"))
+            problems.append(("warn", tr('Automatické aktualizace jsou vypnuté'),
+                             tr('Databáze se nebude sama aktualizovat.'), tr('Zapnout'), "freshclam"))
         if inst["clamscan"] and not st.get("last_full_scan"):
-            problems.append(("info", "Ještě neproběhla úplná kontrola počítače",
-                             "Doporučujeme ji spustit alespoň jednou.", "Spustit", "fullscan"))
+            problems.append(("info", tr('Ještě neproběhla úplná kontrola počítače'),
+                             tr('Doporučujeme ji spustit alespoň jednou.'), tr('Spustit'), "fullscan"))
         levels = [p[0] for p in problems]
         if "danger" in levels:
-            title = "Počítač je ohrožen" if self.pending_threats else "Ochrana není kompletní"
-            return "danger", title, "Vyřešte prosím níže uvedené problémy.", problems
+            title = tr('Počítač je ohrožen') if self.pending_threats else tr('Ochrana není kompletní')
+            return "danger", title, tr('Vyřešte prosím níže uvedené problémy.'), problems
         if "warn" in levels:
-            return "warn", "Vyžaduje pozornost", "Ochrana funguje, ale něco by šlo vylepšit.", problems
-        return "ok", "Jste chráněni", "Vše funguje, jak má. Nemusíte nic dělat.", problems
+            return "warn", tr('Vyžaduje pozornost'), tr('Ochrana funguje, ale něco by šlo vylepšit.'), problems
+        return "ok", tr('Jste chráněni'), tr('Vše funguje, jak má. Nemusíte nic dělat.'), problems
 
     # ------------------------------------------------------------ real-time
     def start_realtime(self):
@@ -304,15 +304,15 @@ class Core(QObject):
         # voláno z pracovního vlákna
         action = self.c.get("detection_action")
         if action == "log":
-            database.add_threat(path, sig, "realtime", "jen zaznamenáno")
-            database.log("realtime", "danger", f"Hrozba nalezena: {os.path.basename(path)}", f"{path}\n{sig}")
-            self.realtime_threat.emit(path, sig, False, "zaznamenáno")
+            database.add_threat(path, sig, "realtime", tr('jen zaznamenáno'))
+            database.log("realtime", "danger", tr('Hrozba nalezena: {v0}').format(v0=os.path.basename(path)), f"{path}\n{sig}")
+            self.realtime_threat.emit(path, sig, False, tr('zaznamenáno'))
             return
         try:
             ok, msg = quarantine.quarantine(path, sig, "realtime")
         except Exception as e:      # i při selhání karantény musí uživatel o hrozbě vědět
             ok, msg = False, str(e)
-        database.log("realtime", "danger", f"Hrozba {'zablokována' if ok else 'nalezena'}: {os.path.basename(path)}",
+        database.log("realtime", "danger", (tr('Hrozba zablokována: {v1}') if ok else tr('Hrozba nalezena: {v1}')).format(v1=os.path.basename(path)),
                      f"{path}\n{sig}\n{'' if ok else msg}")
         self.realtime_threat.emit(path, sig, ok, msg)
 
@@ -324,14 +324,14 @@ class Core(QObject):
         else:
             self.paused_until = time.time() + 10 * 365 * 86400
         database.log("realtime", "warning",
-                     "Ochrana pozastavena" + (f" na {minutes} min" if minutes else " do restartu"))
+                     (tr('Ochrana pozastavena na {minutes} min').format(minutes=minutes) if minutes else tr('Ochrana pozastavena do restartu')))
         self.refresh()
 
     def resume_protection(self):
         self.paused_until = None
         self.pause_timer.stop()
         self.start_realtime()
-        database.log("realtime", "info", "Ochrana obnovena")
+        database.log("realtime", "info", tr('Ochrana obnovena'))
         self.refresh()
 
     # ------------------------------------------------------------ zabezpečení a soukromí
@@ -358,12 +358,12 @@ class Core(QObject):
             self.privacy_mon = None
 
     def _privacy_started(self, dev, name):
-        what = "kameru" if dev == "camera" else "mikrofon"
-        database.log("privacy", "info", f"{name} zapnul(a) {what}", dev)
+        cam = dev == "camera"
+        database.log("privacy", "info", (tr('{name} zapnul(a) kameru') if cam else tr('{name} zapnul(a) mikrofon')).format(name=name), dev)
         if name not in (self.c.get("privacy_trusted") or []):
-            system.notify(f"{'Kamera' if dev == 'camera' else 'Mikrofon'} je zapnutý",
-                          f"Používá ho: {name}", "normal", "camera-web" if dev == "camera" else "audio-input-microphone")
-            self.toast.emit(f"<b>{name}</b> právě používá {what}.", "warn")
+            system.notify(tr('Kamera je zapnutá') if cam else tr('Mikrofon je zapnutý'),
+                          tr('Používá ho: {name}').format(name=name), "normal", "camera-web" if cam else "audio-input-microphone")
+            self.toast.emit((tr('<b>{name}</b> právě používá kameru.') if cam else tr('<b>{name}</b> právě používá mikrofon.')).format(name=name), "warn")
 
     # ------------------------------------------------------------ nastavení clamd
     def apply_clamd_config(self, on_done=None, quiet=True):
@@ -388,13 +388,13 @@ class Core(QObject):
             ok, msg = res
             if ok:
                 self.c.set("clamd_applied", h)
-                database.log("system", "success", "Nastavení použito i pro rychlé jádro clamd")
+                database.log("system", "success", tr('Nastavení použito i pro rychlé jádro clamd'))
                 if not quiet:
-                    self.toast.emit("Nastavení použito i pro rychlé jádro.", "ok")
+                    self.toast.emit(tr('Nastavení použito i pro rychlé jádro.'), "ok")
             else:
-                database.log("system", "warning", "Nastavení clamd se nepodařilo použít", msg[-2000:])
-                if not quiet or "zrušeno" not in msg:
-                    self.toast.emit("Rychlé jádro zatím používá předchozí nastavení.", "warn")
+                database.log("system", "warning", tr('Nastavení clamd se nepodařilo použít'), msg[-2000:])
+                if not quiet or tr('zrušeno') not in msg:
+                    self.toast.emit(tr('Rychlé jádro zatím používá předchozí nastavení.'), "warn")
             QTimer.singleShot(2500, self.start_realtime)
             self.refresh()
             if on_done:
@@ -429,7 +429,7 @@ class Core(QObject):
             ok, msg = res
             if ok:
                 self.c.set("eco_mode", on)
-                database.log("system", "info", "Úsporný režim " + ("zapnut" if on else "vypnut"))
+                database.log("system", "info", tr('Úsporný režim zapnut') if on else tr('Úsporný režim vypnut'))
             self.start_realtime()
             self.refresh()
             if on_done:
@@ -443,7 +443,7 @@ class Core(QObject):
 
     def start_scan(self, kind, targets=None, use_root=False):
         if self.scanning():
-            self.toast.emit("Kontrola už běží.", "warn")
+            self.toast.emit(tr('Kontrola už běží.'), "warn")
             return None
         if kind == "smart":
             targets = scanner.smart_targets()
@@ -452,7 +452,7 @@ class Core(QObject):
             use_root = use_root or self.c.get("use_root_for_full")
         targets = [t for t in (targets or []) if os.path.exists(t)]
         if not targets:
-            self.toast.emit("Není co kontrolovat.", "warn")
+            self.toast.emit(tr('Není co kontrolovat.'), "warn")
             return None
         self.scan_thread = ScanThread({"targets": targets, "kind": kind, "c": self.c, "use_root": use_root})
         self.scan_thread.finished_job.connect(self._scan_finished)

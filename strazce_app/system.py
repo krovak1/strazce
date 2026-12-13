@@ -6,6 +6,8 @@ import sys
 
 from .config import HELPER_PATHS, APP_NAME, CONFIG_DIR
 from .clamav import run
+from .i18n import tr
+from . import i18n
 
 
 def helper_path():
@@ -19,21 +21,21 @@ def run_helper(args, timeout=900):
     """Spustí strazce-helper přes pkexec (zobrazí systémové okno pro heslo)."""
     hp = helper_path()
     if not hp:
-        return False, "Pomocník strazce-helper není nainstalován"
+        return False, tr('Pomocník strazce-helper není nainstalován')
     if os.geteuid() == 0:
-        cmd = [hp] + args
+        cmd = [hp] + i18n.helper_args() + args
     else:
         pk = shutil.which("pkexec")
         if not pk:
-            return False, "Chybí pkexec (polkit)"
-        cmd = [pk, hp] + args
+            return False, tr('Chybí pkexec (polkit)')
+        cmd = [pk, hp] + i18n.helper_args() + args
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return False, str(e)
     out = (r.stdout + "\n" + r.stderr).strip()
     if r.returncode in (126, 127) and "pkexec" in cmd[0]:
-        return False, "Ověření bylo zrušeno"
+        return False, tr('Ověření bylo zrušeno')
     return r.returncode == 0, out
 
 
@@ -42,6 +44,7 @@ def helper_popen(args):
     hp = helper_path()
     if not hp:
         raise FileNotFoundError("strazce-helper")
+    args = i18n.helper_args() + list(args)
     cmd = [hp] + args if os.geteuid() == 0 else ["pkexec", hp] + args
     return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             bufsize=1, errors="replace")
@@ -75,9 +78,7 @@ def set_autostart(enabled):
     if enabled:
         os.makedirs(os.path.dirname(AUTOSTART), exist_ok=True)
         with open(AUTOSTART, "w", encoding="utf-8") as f:
-            f.write("[Desktop Entry]\nType=Application\nName=Strážce – ochrana\n"
-                    f"Exec={launcher_cmd()} --tray\nIcon=strazce\nX-GNOME-Autostart-enabled=true\n"
-                    "X-KDE-autostart-after=panel\nNoDisplay=true\n")
+            f.write(tr('[Desktop Entry]\nType=Application\nName=Strážce – ochrana\nExec={v0} --tray\nIcon=strazce\nX-GNOME-Autostart-enabled=true\nX-KDE-autostart-after=panel\nNoDisplay=true\n').format(v0=launcher_cmd()))
     else:
         try:
             os.remove(AUTOSTART)
@@ -116,14 +117,26 @@ def set_schedule(mode, hhmm="12:30", day=3, scan_type="smart"):
 
 
 def next_scheduled():
-    rc, out, _ = run(["systemctl", "--user", "list-timers", "strazce-kontrola.timer", "--no-legend",
-                      "--no-pager"], 5)
-    line = out.strip().splitlines()
-    if rc == 0 and line:
-        parts = line[0].split()
-        if len(parts) >= 3 and parts[0] not in ("-", "n/a"):
-            return " ".join(parts[:3])
-    return None
+    """Čas příští plánované kontroly v jazyce aplikace (systemctl čteme v locale C)."""
+    import datetime
+    try:
+        r = subprocess.run(["systemctl", "--user", "list-timers", "strazce-kontrola.timer", "--no-legend",
+                            "--no-pager"], capture_output=True, text=True, timeout=5,
+                           env=dict(os.environ, LC_ALL="C", LANG="C"))
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    line = r.stdout.strip().splitlines()
+    if r.returncode != 0 or not line:
+        return None
+    parts = line[0].split()
+    if len(parts) < 3 or parts[0] in ("-", "n/a"):
+        return None
+    try:
+        t = datetime.datetime.strptime(parts[1] + " " + parts[2][:5], "%Y-%m-%d %H:%M")
+    except ValueError:
+        return " ".join(parts[:3])
+    days = [tr('po'), tr('út'), tr('st'), tr('čt'), tr('pá'), tr('so'), tr('ne')]
+    return f"{days[t.weekday()]} {t.strftime(tr('%d. %m. %H:%M'))}"
 
 
 def open_path(path):

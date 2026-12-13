@@ -6,18 +6,19 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from strazce_app.i18n import tr  # noqa: E402
 
 
 def parse(argv):
-    p = argparse.ArgumentParser(prog="strazce", description="Strážce – antivirus pro Linux (ClamAV)")
-    p.add_argument("--tray", action="store_true", help="spustit skrytě v systémové liště")
-    p.add_argument("--scan", choices=["smart", "full"], help="spustit kontrolu")
-    p.add_argument("--scan-path", nargs="+", metavar="CESTA", help="zkontrolovat soubory/složky")
-    p.add_argument("--quarantine", nargs="+", metavar="SOUBOR", help="přesunout soubory do karantény")
-    p.add_argument("--allow", nargs="+", metavar="SOUBOR", help="povolit soubory (falešný poplach)")
-    p.add_argument("--block", nargs="+", metavar="SOUBOR", help="označit soubory jako škodlivé")
-    p.add_argument("--update", action="store_true", help="aktualizovat virovou databázi")
-    p.add_argument("--headless", action="store_true", help="bez okna (pro plánovač): kontrola a konec")
+    p = argparse.ArgumentParser(prog="strazce", description=tr('Strážce – antivirus pro Linux (ClamAV)'))
+    p.add_argument("--tray", action="store_true", help=tr('spustit skrytě v systémové liště'))
+    p.add_argument("--scan", choices=["smart", "full"], help=tr('spustit kontrolu'))
+    p.add_argument("--scan-path", nargs="+", metavar="CESTA", help=tr('zkontrolovat soubory/složky'))
+    p.add_argument("--quarantine", nargs="+", metavar="SOUBOR", help=tr('přesunout soubory do karantény'))
+    p.add_argument("--allow", nargs="+", metavar="SOUBOR", help=tr('povolit soubory (falešný poplach)'))
+    p.add_argument("--block", nargs="+", metavar="SOUBOR", help=tr('označit soubory jako škodlivé'))
+    p.add_argument("--update", action="store_true", help=tr('aktualizovat virovou databázi'))
+    p.add_argument("--headless", action="store_true", help=tr('bez okna (pro plánovač): kontrola a konec'))
     p.add_argument("--version", action="store_true")
     a = p.parse_args(argv)
     for k in ("scan_path", "quarantine", "allow", "block"):
@@ -66,7 +67,7 @@ def ensure_deps():
         return not missing or "PyQt6" not in missing
     from strazce_app.clamav import distro_family
     cmd = DEPS.get(distro_family())
-    _say("Strážce doinstalovává potřebné součásti (" + ", ".join(missing) + ")…")
+    _say(tr('Strážce doinstalovává potřebné součásti (') + ", ".join(missing) + ")…")
     ok = False
     if cmd and shutil.which("pkexec"):
         ok = subprocess.call(["pkexec", "/bin/sh", "-c", cmd]) == 0
@@ -79,7 +80,7 @@ def ensure_deps():
 def main():
     args = parse(sys.argv[1:])
     if not args.headless and not args.version and not ensure_deps():
-        print("Chybí PyQt6 – nainstalujte balíček python3-pyqt6.")
+        print(tr('Chybí PyQt6 – nainstalujte balíček python3-pyqt6.'))
         return 1
     if args.version:
         from strazce_app.config import VERSION
@@ -112,6 +113,12 @@ def main():
     app.setApplicationName("Strážce")
     app.setDesktopFileName("strazce")
     app.setQuitOnLastWindowClosed(False)
+    from strazce_app import i18n
+    from PyQt6.QtCore import QTranslator, QLibraryInfo
+    if i18n.LANG == "cs":   # standardní dialogy Qt (výběr souborů, tlačítka) v češtině
+        qt_tr = QTranslator(app)
+        if qt_tr.load("qtbase_cs", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+            app.installTranslator(qt_tr)
 
     from strazce_app.config import cfg
     from strazce_app.ui import theme

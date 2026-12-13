@@ -1,83 +1,82 @@
-# Strážce – Internet Security pro Linux
+# Strážce – Internet Security for Linux
 
-Moderní antivirus s rozhraním ve stylu ESET, postavený na jádře **ClamAV**. Je navržený pro běžné uživatele:
-všechno důležité se nastaví jedním klikem, ale pod kapotou využívá prakticky všechno, co ClamAV umí.
+*English · [Česky](README.cs.md)*
 
-## Co umí
+A modern antivirus with an ESET-style interface, built on the **ClamAV** engine. Designed for everyday users:
+everything important is set up with one click, while under the hood it uses practically everything ClamAV can do.
+Available in **English** and **Czech**.
 
-| Oblast | Funkce |
+## Features
+
+| Area | What it does |
 |---|---|
-| **Přehled** | Stav ochrany (zelená/oranžová/červená), doporučené kroky s tlačítkem *Opravit* a *Opravit vše*, statistiky a graf hrozeb |
-| **Kontrola** | Chytrá, úplná (volitelně s právy správce), vlastní složka, výměnná média, přetažení souborů. Průběh s rychlostí a odhadem času, pauza, zastavení, kontrola na pozadí |
-| **Ochrana v reálném čase** | Sledování složek (inotify) → okamžitá kontrola přes `clamd` (předání deskriptoru souboru). Bez clamd omezený dávkový režim. Pozastavení na 10 min / 1 h / 4 h / do restartu |
-| **Systémová ochrana** | `clamonacc` (fanotify) – blokuje otevření infikovaného souboru pro všechny programy, jedním přepínačem |
-| **Aktualizace** | `freshclam` jedním klikem s čitelným průběhem, zapnutí automatických aktualizací (12× denně), přehled databází. Aktualizace samotného programu z GitHub Releases |
-| **Karanténa** | Šifrované uložení, obnovení (i s povolením), obnovení jinam, odeslání k analýze, mazání. Funguje i pro systémové soubory |
-| **Výjimky** | Povolené soubory přes `.sfp` (SHA-256), ignorované detekce přes `.ign2`, vyloučené složky a přípony |
-| **Vlastní detekce** | Označení souboru jako škodlivého (`.hsb`), import databází třetích stran a pravidel **YARA**, aktivace i pro clamd |
-| **Úrovně ochrany** | Standardní / Zvýšená / Maximální → PUA, heuristika, makra, šifrované archivy, poškozené programy, phishing, fuzzy hash obrázků… Pokročilé: všechny typy souborů, bytecode, allmatch, limity |
-| **Plánovač** | systemd `--user` timer (denně/týdně, chytrá/úplná), zmeškané kontroly se dohánějí |
-| **USB** | Po připojení flashky se zeptá nebo rovnou zkontroluje |
-| **Nástroje** | Test ochrany (EICAR – kontrola i real-time), odeslání vzorku Cisco Talos (`clamsubmit`), diagnostika (`clamconf`, `clamd STATS`) |
-| **Firewall a síť** | firewalld pro běžné uživatele: profily *Domácí / Pracovní / Veřejná síť* podle Wi-Fi, dotaz při připojení k nové síti, srozumitelné přepínače aplikací a služeb (sdílení, tiskárny, KDE Connect, DLNA, Steam…), přehled programů čekajících na spojení, režim úkrytu, statistika zablokovaných pokusů |
-| **Bezpečné DNS** | AdGuard DNS (blokování reklam), DNS4EU, Quad9, Cloudflare, CZ.NIC ODVR, Google – šifrované DNS-over-TLS, automatický návrat, když DNS v síti nefunguje |
-| **Soukromí** | Upozornění, když aplikace zapne kameru nebo mikrofon, historie přístupů, vypnutí kamery jedním klikem, ztlumení mikrofonu |
-| **Zabezpečení** | Skóre 0–100 s tlačítkem *Opravit*: aktualizace systému, automatické aktualizace, Secure Boot, šifrování disku, SSH server, zamykání obrazovky… |
-| **Antispyware** | Autostart, služby, cron, `.bashrc` (podvržené `sudo`), LD_PRELOAD, procesy z /tmp, maskování za jádro, keyloggery, SUID soubory, /etc/hosts, SSH klíče; hloubková kontrola jako root + rkhunter |
-| **Integrace** | Kontextová nabídka v **Dolphinu** (zkontrolovat / do karantény / povolit / označit jako škodlivé), Nemo akce, ikona v liště, autostart, oznámení |
+| **Overview** | Protection status (green/orange/red), recommended steps with *Fix* and *Fix all*, security score, statistics and a threat chart |
+| **Scans** | Smart, full (optionally with administrator rights), custom folder/disk, removable media, drag & drop. Progress with speed and ETA, pause, stop, background scanning |
+| **Real-time protection** | Folder watching (inotify) → instant scanning via `clamd` (file descriptor passing). Limited batch mode without clamd. Pause for 10 min / 1 h / 4 h / until restart |
+| **System protection** | `clamonacc` (fanotify) – blocks opening an infected file for all programs, with one switch |
+| **Updates** | `freshclam` with readable progress, automatic database updates (12× a day), database overview |
+| **Quarantine** | Encrypted storage, restore (optionally allow), restore elsewhere, submit for analysis, delete. Works for system files too |
+| **Exceptions** | Allowed files via `.sfp` (SHA-256), ignored detections via `.ign2`, excluded folders and extensions |
+| **Custom detections** | Mark a file as malicious (`.hsb`), import third-party databases and **YARA** rules, also for clamd |
+| **Protection levels** | Standard / Elevated / Maximum → PUA, heuristics, macros, encrypted archives, broken executables, phishing, fuzzy image hashes… Advanced: file types, bytecode, allmatch, limits |
+| **Scheduler** | systemd `--user` timer (daily/weekly, smart/full), missed scans are caught up |
+| **USB** | Asks or scans automatically when a USB drive is connected |
+| **Tools** | Protection test (EICAR – scan and real-time), sample submission to Cisco Talos (`clamsubmit`), diagnostics (`clamconf`, `clamd STATS`) |
+| **Firewall & network** | firewalld for everyday users: *Home / Work / Public network* profiles per Wi-Fi, a prompt when joining a new network, clear switches for apps and services (sharing, printers, KDE Connect, DLNA, Steam…), list of listening programs, shelter mode, blocked-attempt statistics |
+| **Secure DNS** | AdGuard DNS (ad blocking), DNS4EU, Quad9, Cloudflare, CZ.NIC ODVR, Google – encrypted DNS-over-TLS, automatic rollback when DNS does not work on the network |
+| **Privacy** | Notification when an app turns on the camera or microphone, access history, one-click camera off, microphone mute |
+| **Security** | Score 0–100 with a *Fix* button: system updates, automatic updates, Secure Boot, disk encryption, SSH server, screen lock… |
+| **Antispyware** | Autostart, services, cron, `.bashrc` (fake `sudo`), LD_PRELOAD, processes from /tmp, kernel-thread masquerading, keyloggers, SUID files, /etc/hosts, SSH keys; deep check as root + rkhunter |
+| **Integration** | **Dolphin** context menu (scan / quarantine / allow / mark as malicious), Nemo action, tray icon, autostart, notifications |
 
-## Paměť
+## Language
 
-ClamAV drží virovou databázi (~8,7 mil. signatur) v paměti – služba `clamd` proto trvale zabírá zhruba 1–1,3 GB.
-Strážce ji využívá co nejúsporněji:
+The interface is in English and Czech. The language follows your system (Czech and Slovak → Czech, everything else → English)
+and can be changed in Settings → General → Jazyk / Language, or with `STRAZCE_LANG=cs|en`.
 
-- kontroly i ochrana v reálném čase sdílejí jednu databázi v `clamd` (žádná druhá kopie pro `clamscan`),
-- `ConcurrentDatabaseReload no` – při aktualizaci se paměť nezdvojnásobí,
-- **Úsporný režim paměti** (Ochrana) vypne `clamd` → v klidu ~100 MB; kontroly pak začínají načtením databáze a ochrana v reálném čase pracuje v dávkách.
+## Memory
 
-## Instalace
+ClamAV keeps its virus database (~8.7 million signatures) in memory, so the `clamd` service permanently uses about 1–1.3 GB.
+Strážce uses it as efficiently as possible:
 
-```bash
-./install.sh            # doinstaluje závislosti a Strážce (Fedora, Debian/Ubuntu/Neon, Arch/Manjaro)
-```
+- scans and real-time protection share one database in `clamd` (no second copy for `clamscan`),
+- `ConcurrentDatabaseReload no` – memory does not double during updates,
+- **Memory-saving mode** (Protection) turns `clamd` off → ~100 MB when idle; scans then start by loading the database and real-time protection works in batches.
 
-nebo balíček z GitHub Releases (`.rpm`, `.deb`, `.pkg.tar.zst`).
-
-Při prvním spuštění se otevře průvodce, který po zadání hesla sám nainstaluje/nastaví `clamd`, stáhne databázi,
-zapne automatické aktualizace a ochranu v reálném čase (na Fedoře nastaví i SELinux boolean).
-
-## Sestavení
+## Installation
 
 ```bash
-./build.sh                     # dist/: tar.gz, .deb (+ .rpm / Arch, pokud jsou nástroje)
-./"nahraj na git.sh"           # push na GitHub
-./"nahraj na git.sh" release   # push + tag → GitHub Actions sestaví RPM, DEB a Arch do Releases
+./install.sh            # installs dependencies and Strážce (Fedora, Debian/Ubuntu/Neon, Arch/Manjaro)
 ```
 
-Na Windows: `nahraj na git.bat` (případně `build.bat` přes WSL).
+or a package from GitHub Releases (`.rpm`, `.deb`, `.pkg.tar.zst`).
 
-## Příkazová řádka
+On first start a wizard asks for your password once and then installs/configures `clamd`, downloads the database,
+turns on automatic updates and real-time protection (on Fedora it also sets the SELinux boolean).
+
+## Command line
 
 ```
-strazce                       # okno
-strazce --tray                # jen ikona v liště (autostart)
-strazce --scan smart|full     # spustí kontrolu
-strazce --scan-path CESTY…    # zkontroluje soubory/složky (používá Dolphin)
-strazce --headless --scan smart   # bez okna, pro plánovač
-strazce --update              # aktualizace databáze
+strazce                       # window
+strazce --tray                # tray icon only (autostart)
+strazce --scan smart|full     # start a scan
+strazce --scan-path PATHS…    # scan files/folders (used by Dolphin)
+strazce --headless --scan smart   # no window, for the scheduler
+strazce --update              # update the database
 ```
 
-## Architektura
+## Architecture
 
-- `strazce_app/clamav.py` – zjištění instalace, čtení hlaviček CVD, klient clamd (PING/VERSION/STATS/RELOAD/FILDES/INSTREAM), převod nastavení na přepínače `clamscan`
-- `strazce_app/scanner.py` – sběr souborů, `clamscan --file-list` s průběhem, pauza (SIGSTOP), zrušení
-- `strazce_app/realtime.py` – watchdog/inotify + debounce + fronta → clamd
-- `strazce_app/quarantine.py`, `signatures.py`, `database.py` (SQLite protokol), `updater.py`, `system.py`
-- `helper/strazce-helper` – jediný privilegovaný skript (pkexec + polkit `auth_admin_keep`), jen pevně dané a validované operace
-- `strazce_app/ui/` – PyQt6 rozhraní, vlastní widgety (animovaný štít, kruhový průběh, přepínače)
+- `strazce_app/clamav.py` – installation detection, CVD headers, clamd client (PING/VERSION/STATS/RELOAD/FILDES/INSTREAM), settings → `clamscan` options
+- `strazce_app/scanner.py` – file collection, `clamscan --file-list` / clamd with progress, pause, cancel
+- `strazce_app/realtime.py` – watchdog/inotify + debounce + queue → clamd
+- `strazce_app/firewall.py`, `dns.py`, `privacy.py`, `security.py`, `spyware.py` – Internet Security modules
+- `strazce_app/i18n.py` + `strazce_app/locale/en.py` – localization (Czech source texts, English catalog)
+- `helper/strazce-helper` – the only privileged script (pkexec + polkit `auth_admin_keep`), fixed and validated operations only
+- `strazce_app/ui/` – PyQt6 interface with custom widgets
 
-Uživatelská data: `~/.config/strazce/`, `~/.local/share/strazce/` (karanténa, vlastní signatury, protokol).
+User data: `~/.config/strazce/`, `~/.local/share/strazce/` (quarantine, custom signatures, log).
 
-Podrobná uživatelská příručka: [docs/Strazce-prirucka.pdf](docs/Strazce-prirucka.pdf)
+User manual (Czech): [docs/Strazce-prirucka.pdf](docs/Strazce-prirucka.pdf)
 
-Licence: GPL-3.0-or-later
+License: GPL-3.0-or-later

@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .config import HOME, DOWNLOADS, DESKTOP, DOCUMENTS, QUARANTINE_DIR, SIGNATURES_DIR, DATA_DIR
 from . import clamav, database, system
+from .i18n import tr
 
 NETWORK_FS = {"cifs", "smb3", "smbfs", "nfs", "nfs4", "fuse.sshfs", "fuse.rclone", "davfs",
               "fuse.gvfsd-fuse", "9p", "afs", "ceph", "glusterfs", "fuse.pcloud", "fuse.s3fs"}
@@ -39,11 +40,11 @@ def make_excluder(exclusions, explicit):
     return is_excl
 
 SCAN_KINDS = {
-    "smart": "Chytrá kontrola",
-    "full": "Úplná kontrola počítače",
-    "custom": "Vlastní kontrola",
-    "usb": "Kontrola výměnného média",
-    "file": "Kontrola souborů",
+    "smart": tr('Chytrá kontrola'),
+    "full": tr('Úplná kontrola počítače'),
+    "custom": tr('Vlastní kontrola'),
+    "usb": tr('Kontrola výměnného média'),
+    "file": tr('Kontrola souborů'),
 }
 
 
@@ -229,7 +230,7 @@ class ScanJob:
         exe = clamav.which("clamscan")
         if not exe:
             self.status = "error"
-            self.errors.append("ClamAV (clamscan) není nainstalován")
+            self.errors.append(tr('ClamAV (clamscan) není nainstalován'))
             self._finish()
             return self
         self.on_phase("collect", 0, "")
@@ -319,7 +320,7 @@ class ScanJob:
         else:
             self.status = "done" if self.files_done else "error"
             if not self.files_done:
-                self.errors.append(f"clamscan skončil s chybou {rc}")
+                self.errors.append(tr('clamscan skončil s chybou {rc}').format(rc=rc))
         self._finish()
         return self
 
@@ -394,7 +395,7 @@ class ScanJob:
     def _rescan_clamscan(self, paths):
         exe = clamav.which("clamscan")
         if not exe:
-            self.errors += [f"{p}: clamd ani clamscan soubor nezkontroloval" for p in paths]
+            self.errors += [tr('{p}: clamd ani clamscan soubor nezkontroloval').format(p=p) for p in paths]
             return
         with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt", encoding="utf-8",
                                          errors="surrogateescape") as f:
@@ -426,18 +427,18 @@ class ScanJob:
                           len(self.threats), len(self.errors), self.bytes_done, self.status)
         dur = int(self.finished - (self.started or self.finished))
         if self.status == "cancelled":
-            database.log("scan", "info", f"{kind_label} zrušena", f"Zkontrolováno {self.files_done} souborů")
+            database.log("scan", "info", tr('{kind_label} zrušena').format(kind_label=kind_label), tr('Zkontrolováno {files_done} souborů').format(files_done=self.files_done))
         elif self.threats:
-            database.log("scan", "danger", f"{kind_label}: nalezeno hrozeb {len(self.threats)}",
+            database.log("scan", "danger", tr('{kind_label}: nalezeno hrozeb {n}').format(kind_label=kind_label, n=len(self.threats)),
                          "\n".join(f"{p} → {s}" for p, s in self.threats[:50]))
         elif self.status == "error":
             database.log("scan", "warning", f"{kind_label} selhala", "\n".join(self.errors[:10]))
         else:
-            database.log("scan", "success", f"{kind_label}: bez hrozeb",
-                         f"Zkontrolováno {self.files_done} souborů za {dur // 60} min {dur % 60} s")
+            database.log("scan", "success", tr('{kind_label}: bez hrozeb').format(kind_label=kind_label),
+                         tr('Zkontrolováno {files_done} souborů za {v0} min {v1} s').format(files_done=self.files_done, v0=dur // 60, v1=dur % 60))
         for p, s in self.threats:
             if self.action == "log":
-                database.add_threat(p, s, self.kind, "jen zaznamenáno")
+                database.add_threat(p, s, self.kind, tr('jen zaznamenáno'))
 
 
 def apply_quarantine(threats, source):
@@ -472,14 +473,14 @@ def run_headless(kind, targets=None):
         if c.get("detection_action") in ("quarantine", "ask"):
             res = apply_quarantine(job.threats, kind)
             n = sum(1 for r in res if r[2])
-            system.notify("Strážce: nalezeny hrozby", f"{len(job.threats)} nálezů, {n} přesunuto do karantény.",
+            system.notify(tr('Strážce: nalezeny hrozby'), tr('{n} nálezů, {n2} přesunuto do karantény.').format(n=len(job.threats), n2=n),
                           "critical", "security-low")
         else:
-            system.notify("Strážce: nalezeny hrozby", f"{len(job.threats)} nálezů – otevřete Strážce.",
+            system.notify(tr('Strážce: nalezeny hrozby'), tr('{n} nálezů – otevřete Strážce.').format(n=len(job.threats)),
                           "critical", "security-low")
     elif c.get("notify"):
-        system.notify("Strážce: kontrola dokončena", f"Bez hrozeb ({job.files_done} souborů).")
+        system.notify(tr('Strážce: kontrola dokončena'), tr('Bez hrozeb ({files_done} souborů).').format(files_done=job.files_done))
     for p, s in job.threats:
         print(f"NALEZENO: {p}: {s}")
-    print(f"Zkontrolováno: {job.files_done}, hrozby: {len(job.threats)}, stav: {job.status}")
+    print(tr('Zkontrolováno: {files_done}, hrozby: {n}, stav: {status}').format(files_done=job.files_done, n=len(job.threats), status=job.status))
     return 1 if job.threats else 0

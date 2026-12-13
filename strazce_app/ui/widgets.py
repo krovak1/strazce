@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QVBoxLayout, QHBoxLayout, 
                              QGraphicsDropShadowEffect, QSizePolicy, QAbstractButton)
 
 from .theme import T, qc, pixmap, icon
+from ..i18n import tr
 
 
 def shadow(w, blur=28, alpha=60, dy=6):
@@ -309,7 +310,7 @@ class SettingRow(QWidget):
 
 class NavButton(QPushButton):
     def __init__(self, text, icon_name, parent=None):
-        super().__init__(text, parent)
+        super().__init__(text.replace("&", "&&"), parent)
         self.icon_name = icon_name
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -486,10 +487,10 @@ class DropZone(QFrame):
         ic.setPixmap(pixmap("file", T["muted"], 30))
         ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(ic)
-        t = label("Přetáhněte sem soubory nebo složky ke kontrole", "H3")
+        t = label(tr('Přetáhněte sem soubory nebo složky ke kontrole'), "H3")
         t.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(t)
-        s = label("Okamžitá kontrola čehokoli – stažený soubor, flashka, příloha", "Muted")
+        s = label(tr('Okamžitá kontrola čehokoli – stažený soubor, flashka, příloha'), "Muted")
         s.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(s)
 

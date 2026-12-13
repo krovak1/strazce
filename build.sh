@@ -9,7 +9,7 @@ echo "== Strážce $VER =="
 # zdrojový archiv
 TMP=$(mktemp -d)
 mkdir "$TMP/strazce-$VER"
-cp -r strazce.py strazce_app helper data packaging README.md LICENSE install.sh uninstall.sh "$TMP/strazce-$VER/"
+cp -r strazce.py strazce_app helper data packaging README.md README.cs.md LICENSE install.sh uninstall.sh "$TMP/strazce-$VER/"
 find "$TMP" -name "__pycache__" -type d -prune -exec rm -rf {} +
 tar -C "$TMP" -czf "$DIST/strazce-$VER.tar.gz" "strazce-$VER"
 echo "✔ $DIST/strazce-$VER.tar.gz"

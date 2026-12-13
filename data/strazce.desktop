@@ -2,19 +2,24 @@
 Type=Application
 Name=Strážce
 GenericName=Antivirus
-Comment=Antivirová ochrana postavená na ClamAV
+GenericName[cs]=Antivirus
+Comment=Internet Security for Linux built on ClamAV
+Comment[cs]=Internet Security pro Linux postavený na ClamAV
 Exec=strazce %F
 Icon=strazce
 Terminal=false
 Categories=System;Security;Utility;
-Keywords=antivirus;virus;clamav;malware;bezpečnost;ochrana;
+Keywords=antivirus;virus;clamav;malware;security;firewall;protection;
+Keywords[cs]=antivirus;virus;clamav;malware;bezpečnost;firewall;ochrana;
 StartupWMClass=strazce
 Actions=SmartScan;Update;
 
 [Desktop Action SmartScan]
-Name=Chytrá kontrola
+Name=Smart scan
+Name[cs]=Chytrá kontrola
 Exec=strazce --scan smart
 
 [Desktop Action Update]
-Name=Aktualizovat virovou databázi
+Name=Update virus database
+Name[cs]=Aktualizovat virovou databázi
 Exec=strazce --update
