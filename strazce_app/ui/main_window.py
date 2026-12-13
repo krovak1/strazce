@@ -15,6 +15,8 @@ from .theme import T, icon, pixmap, stylesheet, set_theme as apply_theme
 from .widgets import NavButton, ShieldWidget, Toast, label
 from .pages import (OverviewPage, ScanPage, UpdatePage, ProtectionPage, QuarantinePage, ToolsPage,
                     LogsPage, SettingsPage)
+from .pages_sec import FirewallPage, PrivacyPage, SecurityPage, NetworkDialog, AUTO_FIX
+from .. import firewall as fwmod, security as secmod
 from .dialogs import HelperDialog, confirm, info
 from .core import Core, run_async
 
@@ -41,8 +43,11 @@ def shield_icon(color, size=64, mark="check"):
 PAGES = [
     ("overview", "Přehled", "home", OverviewPage),
     ("scan", "Kontrola počítače", "scan", ScanPage),
-    ("update", "Aktualizace", "update", UpdatePage),
     ("protection", "Ochrana", "shield", ProtectionPage),
+    ("firewall", "Firewall a síť", "firewall", FirewallPage),
+    ("privacy", "Soukromí", "eye", PrivacyPage),
+    ("security", "Zabezpečení", "score", SecurityPage),
+    ("update", "Aktualizace", "update", UpdatePage),
     ("quarantine", "Karanténa", "box", QuarantinePage),
     ("tools", "Nástroje", "tools", ToolsPage),
     ("logs", "Protokoly", "log", LogsPage),
@@ -72,7 +77,13 @@ class MainWindow(QMainWindow):
         self.usb_timer.timeout.connect(self._usb_poll)
         self.usb_timer.start(3000)
         core.start_realtime()
+        core.start_privacy()
         core.refresh()
+        QTimer.singleShot(2500, core.refresh_security)
+        self.net_timer = QTimer(self)
+        self.net_timer.timeout.connect(self._net_poll)
+        self.net_timer.start(8000)
+        self._net_dialog_open = False
         QTimer.singleShot(4000, self._startup_checks)
         if not start_hidden:
             self.show()
@@ -89,14 +100,14 @@ class MainWindow(QMainWindow):
         side.setFixedWidth(250)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 20, 14, 16)
-        sl.setSpacing(4)
+        sl.setSpacing(2)
         brand = QHBoxLayout()
         self.mini_shield = ShieldWidget(46)
         brand.addWidget(self.mini_shield)
         bc = QVBoxLayout()
         bc.setSpacing(0)
         bc.addWidget(label(APP_NAME, "Brand"))
-        bc.addWidget(label("Antivirus pro Linux", "BrandSub"))
+        bc.addWidget(label("Internet Security pro Linux", "BrandSub"))
         brand.addLayout(bc, 1)
         sl.addLayout(brand)
         sl.addSpacing(18)
@@ -194,6 +205,8 @@ class MainWindow(QMainWindow):
             self.core.scan_thread.job.cancel()
             self.core.scan_thread.wait(3000)
         self.core.guard.stop()
+        if self.core.privacy_mon:
+            self.core.privacy_mon.stop()
         self.tray.hide()
         QApplication.quit()
 
@@ -261,6 +274,13 @@ class MainWindow(QMainWindow):
             self.core.start_realtime()
         elif key == "apply":
             self.core.apply_clamd_config(quiet=False)
+        elif key == "fw_setup":
+            self.go("firewall")
+            self.pages["firewall"].tabs.setCurrentIndex(0)
+            QTimer.singleShot(400, self.pages["firewall"].setup_firewall)
+        elif key == "fw_profile":
+            self.go("firewall")
+            self.pages["firewall"].tabs.setCurrentIndex(0)
         elif key == "resume":
             self.core.resume_protection()
         elif key == "fullscan":
@@ -354,6 +374,68 @@ class MainWindow(QMainWindow):
                 if confirm(self, "Připojeno nové médium", f"Zkontrolovat <b>{os.path.basename(mp)}</b> na viry?",
                            "Zkontrolovat"):
                     self.quick_scan("usb", targets=[mp])
+
+    # ------------------------------------------------------------ zabezpečení
+    def fix_security(self, key, batch=False):
+        c = self.core.c
+        if key == "overview":
+            self.go("overview")
+        elif key in ("fw_setup", "fw_profile"):
+            self.fix(key)
+        elif key == "dns":
+            self.go("firewall")
+            self.pages["firewall"].tabs.setCurrentIndex(2)
+        elif key == "sec_updates":
+            dlg = HelperDialog(self, "Bezpečnostní aktualizace", ["sec-updates"], success_text="Aktualizace nainstalovány",
+                               fail_text="Aktualizace se nezdařily")
+            dlg.exec()
+            database.log("update", "success" if dlg.ok else "warning", "Bezpečnostní aktualizace systému")
+        elif key == "auto_updates":
+            dlg = HelperDialog(self, "Automatické aktualizace systému", ["auto-updates"],
+                               success_text="Automatické aktualizace zapnuty")
+            dlg.exec()
+        elif key == "ssh_disable":
+            if batch or confirm(self, "Vypnout SSH server?", "Pokud se k tomuto počítači nepřipojujete na dálku "
+                                "přes SSH, nic se nezmění. Jde kdykoli znovu zapnout.", "Vypnout"):
+                ok, msg = system.run_helper(["ssh-disable"])
+                self.show_toast("SSH server vypnut." if ok else msg[-150:], "ok" if ok else "danger")
+        elif key == "screen_lock":
+            ok = secmod.enable_screen_lock()
+            self.show_toast("Automatické zamykání zapnuto." if ok else "Nepodařilo se – nastavte ho v Nastavení systému.",
+                            "ok" if ok else "warn")
+        elif key == "privacy_on":
+            c.set("privacy_guard", True)
+            self.core.start_privacy()
+        elif key == "spy_scan":
+            self.go("security")
+            self.pages["security"].spy_scan(False)
+        if not batch:
+            QTimer.singleShot(500, self.core.refresh_security)
+
+    def _net_poll(self):
+        """Nová síť bez profilu → zeptat se (jen když je firewall nastavený Strážcem)."""
+        if self._net_dialog_open or not self.core.c.get("fw_setup_done"):
+            return
+        run_async(fwmod.active_connections, on_done=self._net_check)
+
+    def _net_check(self, conns):
+        asked = set(self.core.c.get("net_asked") or [])
+        for cn in conns:
+            if not cn["zone"] and cn["uuid"] not in asked and not self._net_dialog_open:
+                self._net_dialog_open = True
+                asked.add(cn["uuid"])
+                self.core.c.set("net_asked", sorted(asked))
+                self.bring_up()
+                dlg = NetworkDialog(self, cn)
+                dlg.exec()
+                self._net_dialog_open = False
+                if dlg.choice:
+                    ok, msg = system.run_helper(["fw-zone", cn["uuid"], fwmod.PROFILES[dlg.choice]["zone"], cn["device"]])
+                    self.show_toast(f"Síť „{cn['name']}“: {fwmod.PROFILES[dlg.choice]['label']}." if ok else msg[-150:],
+                                    "ok" if ok else "danger")
+                    database.log("system", "info", f"Nová síť {cn['name']}: {fwmod.PROFILES[dlg.choice]['label']}")
+                    self.core.refresh_security()
+                break
 
     # ------------------------------------------------------------ první spuštění / oprava
     @staticmethod

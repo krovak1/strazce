@@ -285,6 +285,186 @@ first_setup() {
   echo "@@HOTOVO"
 }
 
+# ================================================================== FIREWALL (firewalld + NetworkManager)
+STATE_DIR=/var/lib/strazce
+ZONE_RE='^(home|work|public|drop)$'
+UUID_RE='^[0-9a-fA-F-]{36}$'
+DEV_RE='^[A-Za-z0-9_.:-]{1,32}$'
+fc() { firewall-cmd "$@"; }
+
+install_fw() {
+  command -v firewall-cmd >/dev/null && return 0
+  log "Instaluji firewall (firewalld)…"
+  case "$FAM" in
+    fedora) dnf install -y firewalld 2>&1 ;;
+    debian) DEBIAN_FRONTEND=noninteractive apt-get install -y firewalld 2>&1 ;;
+    arch)   pacman -S --needed --noconfirm firewalld 2>&1 ;;
+    suse)   zypper -n install firewalld 2>&1 ;;
+    *) die "Neznámá distribuce – nainstalujte firewalld ručně." ;;
+  esac
+  command -v firewall-cmd >/dev/null || die "Instalace firewalld selhala."
+}
+
+fw_start() {
+  if command -v ufw >/dev/null && systemctl is-active --quiet ufw; then
+    log "Vypínám ufw (nahrazuje ho firewalld)…"
+    ufw --force disable >/dev/null 2>&1; systemctl disable --now ufw 2>/dev/null
+  fi
+  systemctl enable --now firewalld || die "firewalld se nepodařilo spustit."
+  for i in $(seq 1 20); do fc --state >/dev/null 2>&1 && return 0; sleep 0.5; done
+  die "firewalld neodpovídá."
+}
+
+valid_item() {   # svc:NAME | port:SPEC
+  case "$1" in
+    svc:*) [[ "${1#svc:}" =~ ^[a-z0-9-]{1,40}$ ]] && fc --get-services | tr ' ' '\n' | grep -qx "${1#svc:}" ;;
+    port:*) [[ "${1#port:}" =~ ^[0-9]{1,5}(-[0-9]{1,5})?/(tcp|udp)$ ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+zone_item() {   # zone_item ZONE add|remove ITEM  (trvale i hned)
+  local z=$1 op=$2 it=$3 kind val
+  valid_item "$it" || die "Neplatná položka: $it"
+  kind=${it%%:*}; val=${it#*:}
+  [ "$kind" = svc ] && kind=service
+  fc --permanent --zone="$z" --"$op"-"$kind"="$val" >/dev/null 2>&1
+  fc --zone="$z" --"$op"-"$kind"="$val" >/dev/null 2>&1
+  true
+}
+
+zone_recommended() {
+  local z=$1 s p rec
+  case "$z" in
+    home) rec="dhcpv6-client mdns samba-client ipp-client" ;;
+    work) rec="dhcpv6-client mdns ipp-client" ;;
+    public) rec="dhcpv6-client" ;;
+    *) return 0 ;;
+  esac
+  for s in $(fc --permanent --zone="$z" --list-services); do zone_item "$z" remove "svc:$s"; done
+  for p in $(fc --permanent --zone="$z" --list-ports); do zone_item "$z" remove "port:$p"; done
+  for s in $rec; do fc --get-services | tr ' ' '\n' | grep -qx "$s" && zone_item "$z" add "svc:$s"; done
+}
+
+conn_zone() {   # conn_zone UUID ZONE DEV
+  local u=$1 z=$2 d=$3
+  [[ "$u" =~ $UUID_RE ]] || die "Neplatné připojení."
+  [[ "$z" =~ $ZONE_RE ]] || die "Neplatný profil."
+  [[ -z "$d" || "$d" =~ $DEV_RE ]] || die "Neplatné zařízení."
+  nmcli connection modify "$u" connection.zone "$z" || die "Nastavení sítě se nepodařilo změnit."
+  [ -n "$d" ] && fc --zone="$z" --change-interface="$d" >/dev/null 2>&1
+  true
+}
+
+# ================================================================== DNS
+dns_verify() {
+  for i in $(seq 1 15); do
+    getent ahosts seznam.cz >/dev/null 2>&1 && getent ahosts google.com >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+dns_restart() {
+  systemctl is-active --quiet systemd-resolved && systemctl restart systemd-resolved
+  systemctl is-active --quiet NetworkManager && { systemctl reload NetworkManager 2>/dev/null || systemctl restart NetworkManager; }
+  sleep 2
+}
+
+dns_reset() {
+  rm -f /etc/systemd/resolved.conf.d/strazce-dns.conf /etc/NetworkManager/conf.d/strazce-dns.conf
+  dns_restart
+}
+
+dns_set() {
+  local name=$1; shift
+  [[ "$name" =~ ^[a-z0-9-]{1,30}$ ]] || die "Neplatný název."
+  [ $# -ge 1 ] || die "Chybí servery."
+  local s ips="" full=""
+  for s in "$@"; do
+    [[ "$s" =~ ^[0-9a-fA-F:.]{3,45}(#[a-z0-9.-]{1,80})?$ ]] || die "Neplatný server: $s"
+    full="$full $s"; ips="$ips,${s%%#*}"
+  done
+  ips=${ips#,}
+  if systemctl is-active --quiet systemd-resolved; then
+    install -d /etc/systemd/resolved.conf.d
+    cat > /etc/systemd/resolved.conf.d/strazce-dns.conf <<CONF
+# strazce-dns: $name
+# Spravuje Strážce – bezpečné DNS (šifrované DNS-over-TLS, když ho síť dovolí)
+[Resolve]
+DNS=${full# }
+Domains=~.
+DNSOverTLS=opportunistic
+DNSSEC=allow-downgrade
+CONF
+  fi
+  if [ -d /etc/NetworkManager/conf.d ]; then
+    cat > /etc/NetworkManager/conf.d/strazce-dns.conf <<CONF
+# strazce-dns: $name
+# Spravuje Strážce – DNS servery pro všechna připojení
+[global-dns-domain-*]
+servers=$ips
+CONF
+  fi
+  dns_restart
+  if dns_verify; then
+    log "DNS nastaveno ($name) a funguje."
+  else
+    log "Nové DNS nefunguje – vracím původní nastavení."
+    dns_reset
+    die "Vybraný DNS server v této síti nefunguje (síť ho možná blokuje). Nastavení bylo vráceno."
+  fi
+}
+
+# ================================================================== SOUKROMÍ / ZABEZPEČENÍ
+cam_block() {
+  printf '# Spravuje Strážce – vypnutá webkamera\nblacklist uvcvideo\ninstall uvcvideo /bin/false\n' > /etc/modprobe.d/strazce-kamera.conf
+  if lsmod | grep -q '^uvcvideo'; then
+    modprobe -r uvcvideo 2>/dev/null || { log "Kamera se vypne po zavření aplikace, která ji používá (nebo po restartu)."; return 0; }
+  fi
+  log "Webkamera vypnuta."
+}
+
+cam_unblock() {
+  rm -f /etc/modprobe.d/strazce-kamera.conf
+  modprobe uvcvideo 2>/dev/null
+  log "Webkamera zapnuta."
+}
+
+sec_updates() {
+  case "$FAM" in
+    fedora) dnf upgrade --refresh --security -y 2>&1 ;;
+    debian) apt-get update 2>&1 && { command -v unattended-upgrade >/dev/null && unattended-upgrade -v 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get -y upgrade 2>&1; } ;;
+    arch)   pacman -Syu --noconfirm 2>&1 ;;
+    suse)   zypper -n patch --category security 2>&1 ;;
+    *) die "Neznámá distribuce." ;;
+  esac
+}
+
+auto_updates() {
+  case "$FAM" in
+    fedora)
+      dnf install -y dnf5-plugin-automatic 2>&1 || dnf install -y dnf-automatic 2>&1
+      install -d /etc/dnf
+      printf '# Spravuje Strážce\n[commands]\nupgrade_type = security\napply_updates = yes\ndownload_updates = yes\n' > /etc/dnf/automatic.conf
+      systemctl enable --now dnf5-automatic.timer 2>/dev/null || systemctl enable --now dnf-automatic.timer || die "Časovač aktualizací se nepodařilo zapnout."
+      ;;
+    debian)
+      DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades 2>&1
+      printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+      ;;
+    *) die "Na této distribuci se automatické aktualizace systému nedoporučují – aktualizujte ručně." ;;
+  esac
+  log "Automatické bezpečnostní aktualizace zapnuty."
+}
+
+py_module() {   # spuštění kontroly z nainstalovaného (rootem vlastněného) Strážce
+  local f
+  for f in /usr/share/strazce/strazce_app/spyware.py "$(dirname "$(readlink -f "$0")")/../strazce_app/spyware.py"; do
+    [ -f "$f" ] && [ "$(stat -c %u "$f")" = 0 ] && { echo "$f"; return; }
+  done
+}
+
 cmd=${1:-}; shift || true
 case "$cmd" in
   status)
@@ -420,8 +600,109 @@ EOF
     esac
     ;;
 
+  fw-install) install_fw; fw_start; fc --set-log-denied=unicast >/dev/null 2>&1; log "Firewall je zapnutý." ;;
+
+  fw-setup)
+    # fw-setup [UUID ZÓNA ZAŘÍZENÍ] [svc:X|port:Y …]  – první nastavení pro běžného uživatele
+    install_fw; fw_start
+    install -d "$STATE_DIR"
+    [ -f "$STATE_DIR/fw-default-zone" ] || fc --get-default-zone > "$STATE_DIR/fw-default-zone"
+    fc --set-log-denied=unicast >/dev/null 2>&1
+    for z in home work public; do zone_recommended "$z"; done
+    U=""; Z=""; D=""
+    if [[ "${1:-}" =~ $UUID_RE ]]; then U=$1; Z=$2; D=${3:-}; shift 3 || shift $#; fi
+    for it in "$@"; do zone_item home add "$it"; done
+    fc --set-default-zone=public >/dev/null
+    [ -n "$U" ] && conn_zone "$U" "$Z" "$D"
+    log "Firewall nastaven: neznámé sítě = Veřejná síť, sdílení jen v Domácí síti."
+    ;;
+
+  fw-enable) install_fw; fw_start; log "Firewall zapnut." ;;
+  fw-disable) systemctl disable --now firewalld && log "Firewall vypnut." ;;
+
+  fw-zone) conn_zone "${1:-}" "${2:-}" "${3:-}"; log "Profil sítě změněn." ;;
+
+  fw-allow)
+    Z=${1:-}; OP=${2:-}; shift 2 || die "Chybí argumenty."
+    [[ "$Z" =~ $ZONE_RE ]] || die "Neplatný profil."
+    [[ "$OP" =~ ^(add|remove)$ ]] || die "Neplatná operace."
+    for it in "$@"; do zone_item "$Z" "$OP" "$it"; done
+    log "Hotovo."
+    ;;
+
+  fw-recommended)
+    for z in "$@"; do [[ "$z" =~ $ZONE_RE ]] && zone_recommended "$z"; done
+    log "Obnoveno doporučené nastavení."
+    ;;
+
+  fw-shelter)
+    MODE=${1:-}; shift || true
+    for d in "$@"; do
+      [[ "$d" =~ $DEV_RE ]] || die "Neplatné zařízení."
+      if [ "$MODE" = on ]; then
+        fc --zone=drop --change-interface="$d" >/dev/null
+      else
+        U=$(nmcli -g GENERAL.CONNECTION device show "$d" 2>/dev/null)
+        Z=$(nmcli -g connection.zone connection show "$U" 2>/dev/null)
+        [ -n "$Z" ] || Z=$(fc --get-default-zone)
+        fc --zone="$Z" --change-interface="$d" >/dev/null
+      fi
+    done
+    log "Režim úkrytu: $MODE"
+    ;;
+
+  fw-reset)
+    for z in home work public; do fc --permanent --load-zone-defaults="$z" >/dev/null 2>&1; done
+    [ -f "$STATE_DIR/fw-default-zone" ] && fc --set-default-zone="$(cat "$STATE_DIR/fw-default-zone")" >/dev/null 2>&1
+    fc --reload >/dev/null
+    log "Firewall vrácen do původního nastavení."
+    ;;
+
+  dns-set) dns_set "$@" ;;
+  dns-reset) dns_reset; log "DNS vráceno na automatické (od poskytovatele)." ;;
+
+  cam-block) cam_block ;;
+  cam-unblock) cam_unblock ;;
+
+  ssh-disable)
+    for u in sshd.service ssh.service; do unit_exists "$u" && systemctl disable --now "$u"; done
+    log "SSH server vypnut."
+    ;;
+
+  sec-updates) log "Instaluji bezpečnostní aktualizace…"; sec_updates ;;
+  auto-updates) auto_updates ;;
+
+  spy-deep)
+    PYF=$(py_module); [ -n "$PYF" ] || die "Kontrolní modul nenalezen."
+    exec python3 -I "$PYF" --deep
+    ;;
+
+  rkhunter-install)
+    case "$FAM" in
+      fedora) dnf install -y rkhunter 2>&1 ;;
+      debian) DEBIAN_FRONTEND=noninteractive apt-get install -y rkhunter 2>&1 ;;
+      arch)   pacman -S --needed --noconfirm rkhunter 2>&1 ;;
+      *) die "Nainstalujte rkhunter ručně." ;;
+    esac
+    command -v rkhunter >/dev/null || die "rkhunter se nepodařilo nainstalovat."
+    rkhunter --update --nocolors >/dev/null 2>&1
+    rkhunter --propupd --nocolors >/dev/null 2>&1
+    log "Kontrola rootkitů připravena."
+    ;;
+
+  rkhunter-check)
+    command -v rkhunter >/dev/null || die "rkhunter není nainstalován."
+    rkhunter --check --sk --rwo --nocolors 2>&1
+    exit 0
+    ;;
+
+  kill-pid)
+    P=${1:-}; [[ "$P" =~ ^[0-9]+$ ]] && [ "$P" -gt 1 ] || die "Neplatný proces."
+    kill -9 "$P" && log "Proces $P ukončen."
+    ;;
+
   *)
-    echo "Použití: strazce-helper {status|first-setup|apply-config DIR K=V…|clamd-disable|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
+    echo "Použití: strazce-helper {status|fw-setup|fw-install|fw-enable|fw-disable|fw-zone|fw-allow|fw-recommended|fw-shelter|fw-reset|dns-set|dns-reset|cam-block|cam-unblock|ssh-disable|sec-updates|auto-updates|spy-deep|rkhunter-install|rkhunter-check|kill-pid|first-setup|apply-config DIR K=V…|clamd-disable|install-clamav|update|freshclam-enable|freshclam-disable|setup-clamd|onaccess-enable CESTY…|onaccess-disable|sync-signatures DIR|quarantine-take SRC DST UID|remove SOUBOR|scan ARGS…|install-package BALÍČEK}" >&2
     exit 1
     ;;
 esac

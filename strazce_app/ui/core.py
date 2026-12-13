@@ -6,7 +6,7 @@ import traceback
 from PyQt6.QtCore import QObject, pyqtSignal, QThread, QRunnable, QThreadPool, QTimer
 
 from ..config import cfg, QUARANTINE_DIR, SIGNATURES_DIR
-from .. import clamav, database, quarantine, realtime, scanner, system, updater
+from .. import clamav, database, quarantine, realtime, scanner, system, updater, privacy, security
 
 
 class _Sig(QObject):
@@ -136,8 +136,49 @@ class ScanThread(QThread):
         self.finished_job.emit(self.job)
 
 
+class PrivacyMonitor(QThread):
+    """Každé 2 s zjistí, kdo používá kameru a mikrofon. Hlásí změny."""
+    changed = pyqtSignal(dict)
+    started_use = pyqtSignal(str, str)      # zařízení ("camera"/"mic"), název aplikace
+    stopped_use = pyqtSignal(str, str)
+
+    def __init__(self):
+        super().__init__()
+        self._run = True
+        self.last = {"camera": {}, "mic": {}}
+        self.snap = None
+
+    def stop(self):
+        self._run = False
+
+    def run(self):
+        tick = 0
+        while self._run:
+            try:
+                snap = privacy.snapshot() if tick % 5 == 0 or self.snap is None else dict(
+                    self.snap, camera=privacy.camera_users(), mic=privacy.mic_users())
+                tick += 1
+                for dev in ("camera", "mic"):
+                    now = {u["name"]: u for u in snap[dev]}
+                    for n in now.keys() - self.last[dev].keys():
+                        self.started_use.emit(dev, n)
+                    for n in self.last[dev].keys() - now.keys():
+                        self.stopped_use.emit(dev, n)
+                    self.last[dev] = now
+                if snap != self.snap:
+                    self.snap = snap
+                    self.changed.emit(snap)
+            except Exception:
+                traceback.print_exc()
+            for _ in range(20):
+                if not self._run:
+                    return
+                self.msleep(100)
+
+
 class Core(QObject):
     status_ready = pyqtSignal(dict)
+    security_ready = pyqtSignal(dict)
     realtime_threat = pyqtSignal(str, str, bool, str)   # path, sig, quarantined, msg
     realtime_state = pyqtSignal(str, str)
     scan_started = pyqtSignal(str)
@@ -167,6 +208,11 @@ class Core(QObject):
         self.apply_timer = QTimer(self)
         self.apply_timer.setSingleShot(True)
         self.apply_timer.timeout.connect(lambda: self.apply_clamd_config())
+        self.security = None
+        self.sec_timer = QTimer(self)
+        self.sec_timer.timeout.connect(self.refresh_security)
+        self.sec_timer.start(30 * 60 * 1000)
+        self.privacy_mon = None
         self.pause_timer = QTimer(self)
         self.pause_timer.setSingleShot(True)
         self.pause_timer.timeout.connect(self.resume_protection)
@@ -216,6 +262,15 @@ class Core(QObject):
             problems.append(("warn", "Služba clamd neběží",
                              "Ochrana v reálném čase běží v omezeném režimu. Jedním klikem ji nastavíme.",
                              "Nastavit", "clamd"))
+        sec = self.security
+        if sec:
+            fw = sec.get("fw") or {}
+            if not fw.get("running"):
+                problems.append(("warn", "Firewall je vypnutý",
+                                 "Počítač není chráněný před nevyžádanými spojeními ze sítě.", "Zapnout", "fw_setup"))
+            elif any(not cn["zone"] for cn in fw.get("connections", [])):
+                problems.append(("info", "Nová síť bez určeného profilu",
+                                 "Řekněte Strážci, jestli jde o domácí nebo veřejnou síť.", "Nastavit", "fw_profile"))
         if not eco and st["clamd"]["alive"] and not st.get("clamd_synced"):
             problems.append(("info", "Rychlé jádro nepoužívá vaše aktuální nastavení",
                              "Kontroly zatím běží přes clamscan (pomaleji a s vyšší spotřebou paměti).",
@@ -278,6 +333,37 @@ class Core(QObject):
         self.start_realtime()
         database.log("realtime", "info", "Ochrana obnovena")
         self.refresh()
+
+    # ------------------------------------------------------------ zabezpečení a soukromí
+    def refresh_security(self):
+        st = self.status
+        state = self.overall(st)[0] if st else "busy"
+        run_async(security.collect, self.c, st, None, state, on_done=self._got_security)
+
+    def _got_security(self, res):
+        self.security = res
+        self.security_ready.emit(res)
+        if self.status:
+            self.status_ready.emit(self.status)
+
+    def start_privacy(self):
+        if self.c.get("privacy_guard"):
+            if not self.privacy_mon or not self.privacy_mon.isRunning():
+                self.privacy_mon = PrivacyMonitor()
+                self.privacy_mon.started_use.connect(self._privacy_started)
+                self.privacy_mon.start()
+        elif self.privacy_mon:
+            self.privacy_mon.stop()
+            self.privacy_mon.wait(3000)
+            self.privacy_mon = None
+
+    def _privacy_started(self, dev, name):
+        what = "kameru" if dev == "camera" else "mikrofon"
+        database.log("privacy", "info", f"{name} zapnul(a) {what}", dev)
+        if name not in (self.c.get("privacy_trusted") or []):
+            system.notify(f"{'Kamera' if dev == 'camera' else 'Mikrofon'} je zapnutý",
+                          f"Používá ho: {name}", "normal", "camera-web" if dev == "camera" else "audio-input-microphone")
+            self.toast.emit(f"<b>{name}</b> právě používá {what}.", "warn")
 
     # ------------------------------------------------------------ nastavení clamd
     def apply_clamd_config(self, on_done=None, quiet=True):

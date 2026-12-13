@@ -6,7 +6,7 @@ import threading
 
 APP_NAME = "Strážce"
 APP_ID = "strazce"
-VERSION = "1.0.7"
+VERSION = "2.0.0"
 GITHUB_REPO = "krovak1/strazce"
 
 HOME = os.path.expanduser("~")
@@ -111,6 +111,12 @@ DEFAULTS = {
     "first_run_done": False,
     "setup_done": False,
     "eco_mode": False,
+    "privacy_guard": True,
+    "privacy_trusted": [],
+    "fw_setup_done": False,
+    "net_asked": [],
+    "spy_last": None,
+    "spy_ignored": [],
     "clamd_applied": None,
     "use_root_for_full": False,
     "last_scan": None,

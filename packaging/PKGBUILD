@@ -1,12 +1,13 @@
 # Maintainer: Marek Chromý <marekchromy@seznam.cz>
 pkgname=strazce
-pkgver=1.0.7
+pkgver=2.0.0
 pkgrel=1
 pkgdesc="Strážce – antivirus pro Linux postavený na ClamAV"
 arch=('any')
 url="https://github.com/krovak1/strazce"
 license=('GPL-3.0-or-later')
 depends=('python' 'python-pyqt6' 'qt6-svg' 'python-watchdog' 'clamav' 'polkit' 'libnotify')
+optdepends=('firewalld: firewall' 'rkhunter: kontrola rootkitů' 'pipewire: hlídání mikrofonu')
 source=("strazce-$pkgver.tar.gz")
 sha256sums=('SKIP')
 

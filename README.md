@@ -1,4 +1,4 @@
-# Strážce – antivirus pro Linux
+# Strážce – Internet Security pro Linux
 
 Moderní antivirus s rozhraním ve stylu ESET, postavený na jádře **ClamAV**. Je navržený pro běžné uživatele:
 všechno důležité se nastaví jedním klikem, ale pod kapotou využívá prakticky všechno, co ClamAV umí.
@@ -19,6 +19,11 @@ všechno důležité se nastaví jedním klikem, ale pod kapotou využívá prak
 | **Plánovač** | systemd `--user` timer (denně/týdně, chytrá/úplná), zmeškané kontroly se dohánějí |
 | **USB** | Po připojení flashky se zeptá nebo rovnou zkontroluje |
 | **Nástroje** | Test ochrany (EICAR – kontrola i real-time), odeslání vzorku Cisco Talos (`clamsubmit`), diagnostika (`clamconf`, `clamd STATS`) |
+| **Firewall a síť** | firewalld pro běžné uživatele: profily *Domácí / Pracovní / Veřejná síť* podle Wi-Fi, dotaz při připojení k nové síti, srozumitelné přepínače aplikací a služeb (sdílení, tiskárny, KDE Connect, DLNA, Steam…), přehled programů čekajících na spojení, režim úkrytu, statistika zablokovaných pokusů |
+| **Bezpečné DNS** | AdGuard DNS (blokování reklam), DNS4EU, Quad9, Cloudflare, CZ.NIC ODVR, Google – šifrované DNS-over-TLS, automatický návrat, když DNS v síti nefunguje |
+| **Soukromí** | Upozornění, když aplikace zapne kameru nebo mikrofon, historie přístupů, vypnutí kamery jedním klikem, ztlumení mikrofonu |
+| **Zabezpečení** | Skóre 0–100 s tlačítkem *Opravit*: aktualizace systému, automatické aktualizace, Secure Boot, šifrování disku, SSH server, zamykání obrazovky… |
+| **Antispyware** | Autostart, služby, cron, `.bashrc` (podvržené `sudo`), LD_PRELOAD, procesy z /tmp, maskování za jádro, keyloggery, SUID soubory, /etc/hosts, SSH klíče; hloubková kontrola jako root + rkhunter |
 | **Integrace** | Kontextová nabídka v **Dolphinu** (zkontrolovat / do karantény / povolit / označit jako škodlivé), Nemo akce, ikona v liště, autostart, oznámení |
 
 ## Paměť

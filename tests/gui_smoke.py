@@ -23,6 +23,14 @@ EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 from strazce_app.config import DOWNLOADS
 os.makedirs(DOWNLOADS, exist_ok=True)
 c.set("realtime_paths", [DOWNLOADS])
+from strazce_app.ui import pages_sec
+for m in (pages_sec,):
+    m.confirm = lambda *a, **k: True
+class AutoHD(dialogs.HelperDialog):
+    def _done(self, rc):
+        super()._done(rc); QTimer.singleShot(200, self.accept)
+for m in (pages_sec, main_window, pages):
+    if hasattr(m, "HelperDialog"): m.HelperDialog = AutoHD
 from strazce_app.ui.core import Core
 from strazce_app.ui.main_window import MainWindow
 MainWindow.needs_setup = staticmethod(lambda st, c: (False, False))  # testovací prostředí nemá oficiální databázi
@@ -37,7 +45,7 @@ def until(cond, timeout=60000):
         wait(100)
     return cond()
 
-core = Core(); win = MainWindow(core); win.resize(1280, 860)
+core = Core(); win = MainWindow(core); win.resize(1280, 860); win.net_timer.stop()
 results = []
 def check(name, ok):
     results.append((name, bool(ok))); print(("OK   " if ok else "FAIL ") + name)
@@ -142,6 +150,36 @@ if clamav.Clamd(timeout=3).ping() and os.geteuid() == 0:
     r = []
     core.set_eco(False, lambda ok, m: r.append(ok)); until(lambda: r, 180000); wait(3000)
     check("úsporný režim vypnut: clamd běží", r[0] and clamav.Clamd(timeout=2).ping() and not c.get("eco_mode"))
+
+# firewall, soukromí, zabezpečení (jen v testovacím prostředí se simulovaným firewall-cmd/nmcli)
+import json as _json
+if os.path.isdir("/tmp/fakefw") and os.geteuid() == 0:
+    for fn in ("state.json", "nm.json"):
+        try: os.remove("/tmp/fakefw/" + fn)
+        except OSError: pass
+    fp = win.pages["firewall"]; win.go("firewall"); until(lambda: fp.snap is not None, 20000)
+    fp.setup_firewall(); until(lambda: c.get("fw_setup_done"), 30000); until(lambda: fp.snap and fp.snap["running"], 20000)
+    st = _json.load(open("/tmp/fakefw/state.json"))
+    check("firewall nastaven (veřejná výchozí, domácí síť)", st["default"] == "public" and "wlp3s0" in st["ifaces"])
+    from strazce_app.ui.widgets import Toggle as _T
+    fp.app_prof.setCurrentIndex(fp.app_prof.findData("home")); fp._toggle_app("syncthing", True, _T())
+    check("povolení služby v profilu", "syncthing" in _json.load(open("/tmp/fakefw/state.json"))["zones"]["home"]["services"])
+    fp._choose_profile("public"); wait(500)
+    check("změna profilu sítě", _json.load(open("/tmp/fakefw/nm.json"))["conns"][0]["zone"] == "public")
+    fp.shelter.setChecked(True); wait(500)
+    check("režim úkrytu", _json.load(open("/tmp/fakefw/state.json"))["ifaces"]["wlp3s0"] == "drop")
+    fp.shelter.setChecked(False); wait(500)
+    open("/tmp/fakefw/mic", "w").close()
+    seen = []
+    core.privacy_mon.started_use.connect(lambda d, n: seen.append((d, n)))
+    until(lambda: seen, 8000)
+    check("upozornění na mikrofon (Firefox)", ("mic", "Firefox") in seen)
+    os.remove("/tmp/fakefw/mic")
+    sp = win.pages["security"]; win.go("security"); sp.spy_scan(False); until(lambda: c.get("spy_last"), 30000)
+    check("kontrola spywaru doběhla", c.get("spy_last") is not None)
+    core.refresh_security(); until(lambda: core.security and core.security.get("fw", {}).get("running"), 60000)
+    check("skóre zabezpečení spočítáno", core.security and 0 <= core.security["score"] <= 100)
+    win.go("privacy"); wait(500); win.go("firewall"); wait(800)
 
 # příkazy z Dolphinu
 import strazce

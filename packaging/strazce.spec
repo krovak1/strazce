@@ -1,5 +1,5 @@
 Name:           strazce
-Version:        1.0.7
+Version:        2.0.0
 Release:        1%{?dist}
 Summary:        Strážce – antivirus pro Linux postavený na ClamAV
 License:        GPL-3.0-or-later
@@ -10,6 +10,8 @@ Requires:       python3 python3-pyqt6 qt6-qtsvg python3-watchdog
 Requires:       clamav clamd polkit libnotify
 Requires:       (clamav-freshclam or clamav-update)
 Recommends:     clamav-data
+Recommends:     firewalld
+Suggests:       rkhunter
 
 %description
 Antivirus s moderním grafickým rozhraním nad jádrem ClamAV: chytrá a úplná kontrola,
@@ -46,6 +48,12 @@ if [ $1 -eq 0 ]; then
 fi
 
 %changelog
+* Sun Dec 13 2026 Marek Chromý <marekchromy@seznam.cz> - 2.0.0-1
+- Firewall a síť: profily sítí, aplikace a služby, režim úkrytu, dotaz na novou síť
+- Bezpečné DNS: AdGuard, DNS4EU, Quad9, Cloudflare, CZ.NIC, Google (DNS-over-TLS)
+- Soukromí: hlídání kamery a mikrofonu, vypnutí kamery, ztlumení mikrofonu
+- Zabezpečení: skóre zabezpečení, antispyware a kontrola rootkitů
+
 * Sat Dec 12 2026 Marek Chromý <marekchromy@seznam.cz> - 1.0.7-1
 - Oprava: vlastní kontrola a kontrola USB/dalších disků v /run/media našla vždy 0 souborů
 - Vlastní kontrola: výběr složky, souborů nebo připojeného disku; úplná kontrola zahrnuje místní disky

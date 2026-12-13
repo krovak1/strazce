@@ -140,7 +140,19 @@ class OverviewPage(Page):
         col.addLayout(bl)
         col.addStretch()
         hl.addLayout(col, 1)
+        sc = QVBoxLayout()
+        sc.setSpacing(2)
+        self.score_ring = RingProgress(118)
+        self.score_ring.sub_text = "zabezpečení"
+        self.score_ring.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.score_ring.mouseReleaseEvent = lambda e: self.win.go("security")
+        sc.addWidget(self.score_ring, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.score_lbl = label("", "Muted")
+        self.score_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sc.addWidget(self.score_lbl)
+        hl.addLayout(sc)
         self.lay.addWidget(self.hero)
+        core.security_ready.connect(self._score)
 
         self.problems_box = QWidget()
         self.problems_lay = QVBoxLayout(self.problems_box)
@@ -179,6 +191,11 @@ class OverviewPage(Page):
         row.addWidget(sc, 2)
         self.lay.addLayout(row)
         self.lay.addStretch()
+
+    def _score(self, res):
+        self.score_ring.set_value(res["score"] / 100)
+        self.score_ring.center_text = str(res["score"])
+        self.score_lbl.setText("Klikněte pro podrobnosti")
 
     def set_scanning(self, on, pct=None, text=""):
         self.scan_bar.setVisible(on)

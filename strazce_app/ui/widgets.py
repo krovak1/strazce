@@ -313,7 +313,7 @@ class NavButton(QPushButton):
         self.icon_name = icon_name
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(44)
+        self.setMinimumHeight(40)
         self.badge = 0
         self._style()
         self.toggled.connect(lambda _: self._style())
